@@ -11,9 +11,10 @@ const channels = values.all ? ['preview', 'production'] : [values.channel ?? 'pr
 const committed = JSON.parse(execFileSync('git', ['show', 'HEAD:app.json'], { cwd: root, encoding: 'utf8' }));
 const baseline = committed.expo.extra?.criticalIndex ?? 0;
 const previous = readConfig().expo.extra.criticalIndex;
-const config = JSON.parse(execFileSync('bun', ['run', 'expo', 'config', '--json'], { cwd: root, encoding: 'utf8' }));
-const runtime = values['runtime-version'] ?? config.runtimeVersion;
-if (!values.publish && typeof runtime !== 'string') throw new Error('Pass --runtime-version for this build.');
+const runtime = values['runtime-version'];
+if (!values.publish && !runtime) {
+  throw new Error('Pass --runtime-version from the target installation at folio:///admin.');
+}
 
 if (values.publish && previous !== baseline) saveIndex(baseline);
 try {

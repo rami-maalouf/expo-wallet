@@ -40,6 +40,10 @@ export default function WorkflowSettings() {
   }
 
   function confirm(target: string | null) {
+    if (target === '') {
+      setStatus('Enter a channel name.');
+      return;
+    }
     Alert.alert(target ? `Use ${target}?` : 'Restore the build channel?',
       'Folio checks for a compatible update and reloads if one is available.',
       [{ text: 'Cancel', style: 'cancel' }, { text: 'Continue', onPress: () => { void switchChannel(target); } }]);
@@ -51,6 +55,7 @@ export default function WorkflowSettings() {
       {[
         ['Channel at launch', Updates.channel || 'Local'],
         ['Runtime', Updates.runtimeVersion || 'Local'],
+        ['Update source', Updates.isEmbeddedLaunch || !Updates.isEnabled ? 'Embedded bundle' : 'Downloaded update'],
         ['Running update', Updates.updateId || 'Embedded'],
         ['Critical index', String(Constants.expoConfig?.extra?.criticalIndex ?? 0)],
       ].map(([label, value]) => <View key={label}>
@@ -64,7 +69,7 @@ export default function WorkflowSettings() {
       <TextInput value={channel} onChangeText={setChannel} editable={!busy} autoCapitalize="none"
         autoCorrect={false} accessibilityLabel="Update channel" placeholder="preview"
         placeholderTextColor={colors.secondary} style={[styles.input, { color: colors.ink, borderColor: colors.line }]} />
-      <Action id="choose-channel" label="Use channel" busy={busy || !channel.trim()}
+      <Action id="choose-channel" label="Use channel" busy={busy}
         onPress={() => confirm(channel.trim())} />
       <Action id="restore-channel" label="Restore build channel" busy={busy} onPress={() => confirm(null)} />
       {status ? <Text accessibilityLiveRegion="polite" style={[styles.copy, { color: colors.ink }]}>{status}</Text> : null}
