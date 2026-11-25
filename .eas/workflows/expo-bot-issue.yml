@@ -30,6 +30,8 @@ jobs:
     name: 1. Fingerprint native code
     type: fingerprint
     environment: preview
+    env:
+      APP_VARIANT: verification
 
   get_build:
     name: 2. Find matching simulator build
@@ -37,7 +39,7 @@ jobs:
     needs: [fingerprint]
     params:
       platform: ios
-      profile: preview
+      profile: verification
       simulator: true
       fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
       wait_for_in_progress: true
@@ -49,7 +51,7 @@ jobs:
     if: ${{ !needs.get_build.outputs.build_id }}
     params:
       platform: ios
-      profile: preview
+      profile: verification
       message: Issue ${{ inputs.issue_number }} expo-bot triage
 
   # A found binary carries the JS it was built with; repack swaps in the
@@ -62,7 +64,7 @@ jobs:
     params:
       build_id: ${{ needs.get_build.outputs.build_id }}
       # Explicit profile: workflow:validate crashes when repack omits it.
-      profile: preview
+      profile: verification
       message: Issue ${{ inputs.issue_number }} expo-bot triage
 
   validate:

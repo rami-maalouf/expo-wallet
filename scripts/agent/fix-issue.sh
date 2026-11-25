@@ -62,7 +62,8 @@ fi
 # PR preview workflow runs the same two checks and would go red). On a
 # failure, replace the agent's summary: its line 1 would otherwise read as
 # the "no PR" reason on the issue comment.
-if ! bun run typecheck || ! bun run lint || ! bun test; then
+if ! (unset GH_TOKEN GITHUB_TOKEN EXPO_TOKEN EXPO_TOKEN_SIMULATOR CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY
+  bun run typecheck && bun run lint && bun test); then
   echo "No fix: the agent's change did not pass the tsc/lint gate; the failing check is in the workflow logs." > /tmp/fix-summary.md
   exit 1
 fi
@@ -111,7 +112,7 @@ else
 fi
 
 if [ "${AUTO_VERIFY:-true}" != "false" ]; then
-  NEXT_LINE="**Posted below as they complete:** code review · agent verification on a second cloud simulator · this PR's own \`pr-<number>\` update channel to surf to from the Admin tab."
+  NEXT_LINE="**Posted below as they complete:** code review · agent verification on a second cloud simulator · this PR's own \`pr-<number>-<sha>\` update channel to enter under **Update channel** at \`folio:///admin\` on a compatible iOS release build."
 else
   NEXT_LINE="**Not verified yet:** comment \`${BOT}\` on this PR for a code review and a cloud-simulator check."
 fi
@@ -148,7 +149,11 @@ if [ "${AUTO_VERIFY:-true}" != "false" ]; then
   echo "Dispatching expo-bot-verify on PR #$PR_NUMBER..."
   VERIFY_INSTRUCTION=$(printf "This PR was opened by ${BOT} for issue #%s (%s). Verify that behavior specifically: %s" \
     "$ISSUE_NUMBER" "$ISSUE_TITLE" "$VERDICT_LINE")
+  HEAD_SHA=$(git rev-parse HEAD)
+  BASE_SHA=$(node scripts/agent/gh.mjs get-pr "$PR_NUMBER" | jq -er .baseSha)
+  node scripts/agent/gh.mjs assert-pr "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA" >/dev/null
   VERIFY_OUT=$(eas workflow:run .eas/workflows/expo-bot-verify.yml \
+    --ref "$HEAD_SHA" --input "head_sha=$HEAD_SHA" --input "base_sha=$BASE_SHA" \
     --input "pr_number=${PR_NUMBER}" \
     --input "instruction=${VERIFY_INSTRUCTION}" \
     --non-interactive 2>&1 | tee /dev/stderr) || true

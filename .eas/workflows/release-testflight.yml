@@ -17,6 +17,8 @@ jobs:
     name: 1. Fingerprint native code
     type: fingerprint
     environment: production
+    env:
+      APP_VARIANT: production
 
   get_build:
     name: 2. Find a store build with this fingerprint

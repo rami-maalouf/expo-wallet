@@ -47,6 +47,12 @@
       "android": {
         "resourceClass": "medium"
       }
+    },
+    "verification": {
+      "extends": "preview",
+      "env": {
+        "APP_VARIANT": "verification"
+      }
     }
   },
   "submit": {

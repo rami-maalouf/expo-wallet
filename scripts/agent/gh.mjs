@@ -5,7 +5,7 @@
 //   node scripts/agent/gh.mjs repo                             (print owner/repo)
 //   node scripts/agent/gh.mjs comment <number> "<body>"        (PR or issue)
 //   node scripts/agent/gh.mjs get-pr <pr_number>
-//   node scripts/agent/gh.mjs get-pr-diff <pr_number>
+//   node scripts/agent/gh.mjs get-pr-diff <base_sha> <head_sha>
 //   node scripts/agent/gh.mjs get-issue <issue_number>
 //   node scripts/agent/gh.mjs create-pr "<title>" <head> <base> "<body>"
 //   node scripts/agent/gh.mjs create-issue "<title>" "<body>" [label,label]
@@ -95,15 +95,31 @@ switch (cmd) {
         body: pr.body,
         branch: pr.head.ref,
         sha: pr.head.sha,
+        baseSha: pr.base.sha,
       }),
     );
     break;
   }
+  case "assert-pr": {
+    const [number, baseSha, headSha] = args;
+    if (!/^\d+$/.test(number) || ![baseSha, headSha].every(x => /^[a-f0-9]{40}$/.test(x))) {
+      throw new Error("Expected a PR number and two full commit SHAs");
+    }
+    const pr = await api("GET", `/repos/${repo}/pulls/${number}`);
+    if (pr.state !== "open" || pr.head.repo?.full_name !== repo || pr.base.repo?.full_name !== repo ||
+        pr.head.sha !== headSha || pr.base.sha !== baseSha) {
+      throw new Error(`PR #${number} no longer matches ${baseSha}...${headSha}; this run is superseded`);
+    }
+    console.log(JSON.stringify({ title: pr.title, body: pr.body, baseSha, headSha }));
+    break;
+  }
   case "get-pr-diff": {
-    // Raw unified diff on stdout (not JSON), via GitHub's diff media type.
-    const [number] = args;
+    const [baseSha, headSha] = args;
+    if (![baseSha, headSha].every(x => /^[a-f0-9]{40}$/.test(x))) {
+      throw new Error("Two full commit SHAs are required for the compare endpoint");
+    }
     const res = await fetch(
-      `https://api.github.com/repos/${repo}/pulls/${number}`,
+      `https://api.github.com/repos/${repo}/compare/${baseSha}...${headSha}`,
       {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -113,7 +129,7 @@ switch (cmd) {
       },
     );
     if (!res.ok) {
-      console.error(`GitHub API diff for PR #${number} failed: ${res.status}`);
+      console.error(`GitHub API compare for ${baseSha}...${headSha} failed: ${res.status}`);
       process.exit(1);
     }
     process.stdout.write(await res.text());

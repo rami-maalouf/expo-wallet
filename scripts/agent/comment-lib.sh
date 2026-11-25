@@ -206,21 +206,27 @@ load_argent_session() {
   . ./.env.eas-simulator
   set +a
   if [ -z "${ARGENT_TOOLS_URL:-}" ] || [ -z "${ARGENT_AUTH_TOKEN:-}" ]; then
-    eval "$(eas simulator:get --json --non-interactive | node -e "
-      let d = '';
-      process.stdin.on('data', c => d += c);
-      process.stdin.on('end', () => {
-        const found = {};
-        (function walk(o) {
-          if (!o || typeof o !== 'object') return;
-          for (const [k, v] of Object.entries(o)) {
-            if ((k === 'ARGENT_TOOLS_URL' || k === 'ARGENT_AUTH_TOKEN') && typeof v === 'string') found[k] = v;
-            else walk(v);
+    local session_json fields
+    session_json=$(eas simulator:get --json --non-interactive)
+    fields=$(node -e '
+      let raw = "";
+      process.stdin.on("data", part => raw += part);
+      process.stdin.on("end", () => {
+        const session = JSON.parse(raw.slice(raw.indexOf("{")));
+        const fields = {};
+        function collect(value) {
+          if (!value || typeof value !== "object") return;
+          for (const [key, item] of Object.entries(value)) {
+            if (["ARGENT_TOOLS_URL", "ARGENT_AUTH_TOKEN"].includes(key) && typeof item === "string") fields[key] = item;
+            else collect(item);
           }
-        })(JSON.parse(d.slice(d.indexOf('{'))));
-        for (const [k, v] of Object.entries(found)) console.log(\`export \${k}=\${JSON.stringify(v)}\`);
+        }
+        collect(session);
+        console.log(JSON.stringify(fields));
       });
-    ")"
+    ' <<<"$session_json")
+    ARGENT_TOOLS_URL=$(jq -er '.ARGENT_TOOLS_URL' <<<"$fields")
+    ARGENT_AUTH_TOKEN=$(jq -er '.ARGENT_AUTH_TOKEN' <<<"$fields")
   fi
   if [ -z "${ARGENT_TOOLS_URL:-}" ] || [ -z "${ARGENT_AUTH_TOKEN:-}" ]; then
     echo "argent connection config not found in .env.eas-simulator or simulator:get."

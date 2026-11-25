@@ -22,7 +22,7 @@ concurrency:
 jobs:
   checks:
     name: 1. Run Folio checks
-    environment: preview
+    environment: development
     steps:
       - uses: eas/checkout
       - uses: eas/install_node_modules
@@ -37,7 +37,9 @@ jobs:
   publish:
     name: 2. Publish preview update
     type: update
-    environment: preview
+    environment: development
+    env:
+      APP_VARIANT: develop
     needs: [checks]
     params:
       platform: ios

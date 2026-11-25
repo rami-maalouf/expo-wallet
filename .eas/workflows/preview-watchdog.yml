@@ -29,6 +29,10 @@ jobs:
           set -euo pipefail
           # EXPO_TOKEN_SIMULATOR first when set, else the run's own token.
           export EXPO_TOKEN="${EXPO_TOKEN_SIMULATOR:-${EXPO_TOKEN:-}}"
-          FLAG=""
-          [ "$DRY_RUN" = "true" ] && FLAG="--dry-run"
+          [[ "$PREVIEW_MAX_AGE_MINUTES" =~ ^[1-9][0-9]*$ ]] || { echo "A positive age is required"; exit 1; }
+          case "$DRY_RUN" in
+            true) FLAG="--dry-run" ;;
+            false) FLAG="" ;;
+            *) echo "dry_run must be true or false"; exit 1 ;;
+          esac
           ./node_modules/.bin/eas-simulator-evidence sweep --name-suffix " · Folio · evidence-site preview" --older-than "$PREVIEW_MAX_AGE_MINUTES" $FLAG

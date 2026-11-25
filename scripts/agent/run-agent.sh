@@ -66,6 +66,10 @@ case "$COMMAND" in
     esac
     runner_check
     AGENT_CMD=(); AGENT_LOG_FORMATTER=""
+    # GitHub writes and EAS dispatches belong to the surrounding workflow.
+    # only the gate profile needs the Expo token to drive agent-device.
+    unset GH_TOKEN GITHUB_TOKEN EXPO_TOKEN_SIMULATOR NODE_AUTH_TOKEN NPM_TOKEN
+    if [ "$PROFILE" != gate ]; then unset EXPO_TOKEN; fi
     runner_command "$PROMPT_FILE" "$PROFILE" "$MAX_TURNS"
     # macOS has no `timeout`; the workers (Linux) do. `env` stands in so
     # the command array is never empty under `set -u`.

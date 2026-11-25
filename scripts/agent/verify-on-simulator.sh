@@ -36,20 +36,8 @@ cleanup() {
   code=$?
   eas simulator:stop --non-interactive >/dev/null 2>&1 || true
   if [ "$code" -ne 0 ] && [ -z "$COMMENT_POSTED" ]; then
-    if [ -s /tmp/verify-verdict.md ]; then
-      node scripts/agent/gh.mjs comment "$PR_NUMBER" "## 🤖 Agent verification
-
-**Verdict:** $(verdict_badge "$(normalize_verdict "$(head -n 1 /tmp/verify-verdict.md)")")
-
-⚠️ **A later step failed after the verdict** — the full report is in the expo-bot-verify run logs on EAS.
-
-_Posted by the expo-bot-verify EAS workflow._" || true
-    else
-      node scripts/agent/gh.mjs comment "$PR_NUMBER" "## 🤖 Agent verification
-
-⚠️ **Verification errored before a verdict** — see the expo-bot-verify run logs on EAS, then comment \`${BOT} review\` to retry.
-
-_Posted by the expo-bot-verify EAS workflow._" || true
+    if node scripts/agent/gh.mjs assert-pr "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA" >/dev/null; then
+      node scripts/agent/gh.mjs comment "$PR_NUMBER" "The agent run for \`$HEAD_SHA\` did not complete. See its EAS workflow logs." || true
     fi
   fi
 }
@@ -60,9 +48,9 @@ require_build "simulator binary to verify against"
 mkdir -p "$EVIDENCE_DIR"
 
 # PR context for the verifier prompt and the session name.
-node scripts/agent/gh.mjs get-pr "$PR_NUMBER" > /tmp/pr-info.json
+node scripts/agent/gh.mjs assert-pr "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA" > /tmp/pr-info.json
 PR_TITLE=$(node -e "console.log(JSON.parse(require('fs').readFileSync('/tmp/pr-info.json','utf8')).title)")
-node scripts/agent/gh.mjs get-pr-diff "$PR_NUMBER" > /tmp/pr.diff
+node scripts/agent/gh.mjs get-pr-diff "$BASE_SHA" "$HEAD_SHA" > /tmp/pr.diff
 cap_diff /tmp/pr.diff
 
 echo "Verifying binary $BUILD_ID (repacked or built with this PR's JS)"
@@ -82,16 +70,15 @@ load_argent_session
 
 argent_device
 
-# The binary is already installed and launched (simulator:start
-# --build-id) and carries this PR's JS as its embedded bundle, so no
-# update download is needed. Its baked-in channel is still checked on
-# launch; expo-updates keeps the newest update, and the repack is newer
-# than anything on that channel unless something published there in the
-# minutes since the repack. Give the launch a moment to settle.
-sleep 15
-
-# wait for the account screen before driving the simulator.
-wait_for_home "Everyday spending"
+# A preview build can load an OTA update during launch or an in-flow relaunch.
+# Confirm the embedded bundle on the device before and after the behavior checks.
+require_embedded_launch() {
+  bash scripts/agent/argent.sh run open-url --udid "$UDID" --url folio:///admin
+  wait_for_home "Embedded bundle"
+  bash scripts/agent/argent.sh run open-url --udid "$UDID" --url folio:///
+  wait_for_home "Everyday spending"
+}
+require_embedded_launch
 
 # The verifier prompt lives in the repo (YAML has a 16 kB server limit).
 cp .eas/expo-bot-verify-prompt.md /tmp/verify-prompt.md
@@ -114,6 +101,7 @@ if [ ! -s /tmp/verify-verdict.md ]; then
 fi
 # normalize_verdict makes line 1 unambiguous: "PASS: FAIL: ..." (seen in
 # practice) is a FAIL, not the PASS a plain glob would read.
+require_embedded_launch
 VERDICT_LINE=$(normalize_verdict "$(head -n 1 /tmp/verify-verdict.md)")
 echo "================ VERDICT ================"
 cat /tmp/verify-verdict.md
@@ -130,10 +118,10 @@ echo "========================================="
 # stable alias address.
 RUN_JSON=$(evidence_tool run "$EVIDENCE_DIR" --stop \
   --owner "${EXPO_ACCOUNT_OWNER:-$(node -p "require('./app.json').expo.owner || ''")}" \
-  --subject "PR #${PR_NUMBER} · Folio" \
+  --subject "PR #${PR_NUMBER} at ${HEAD_SHA} · Folio" \
   --verdict "$VERDICT_LINE" --verdict-file /tmp/verify-verdict.md \
   --agent "${BOT#@}" --lane "PR #${PR_NUMBER}" --build-id "$BUILD_ID" \
-  --deploy-alias "pr-${PR_NUMBER}-evidence" --json)
+  --deploy-alias "pr-${PR_NUMBER}-${HEAD_SHA}-evidence" --json)
 EVIDENCE_URL=$(node -e "
   const last = process.argv[1].trim().split('\n').pop();
   console.log(JSON.parse(last).url ?? '');
@@ -141,17 +129,13 @@ EVIDENCE_URL=$(node -e "
 echo "Evidence site: $EVIDENCE_URL"
 
 # The workflow's update job published this PR's JS to its own channel.
-# That channel is the answer to "where do I see this?": the Admin tab on
-# any release build (the TestFlight install included) can surf to it
-# live. The group id gives a deep link to the exact update; it is skipped
-# when the expression arrived uninterpolated or empty.
-UPDATE_CHANNEL=${UPDATE_CHANNEL:-pr-${PR_NUMBER}}
+UPDATE_CHANNEL=${UPDATE_CHANNEL:-pr-${PR_NUMBER}-${HEAD_SHA}}
 UPDATE_URL=""
 if [[ -n "$EXPO_ACCOUNT" && "${UPDATE_GROUP_ID:-}" =~ ^[0-9a-fA-F-]{20,}$ ]]; then
   UPDATE_URL="https://expo.dev/accounts/${EXPO_ACCOUNT}/projects/${EXPO_SLUG}/updates/${UPDATE_GROUP_ID}"
 fi
-echo "Channel to surf to: $UPDATE_CHANNEL ${UPDATE_URL:+($UPDATE_URL)}"
-CHANNEL_LINE="- 📡 **Channel** — \`${UPDATE_CHANNEL}\`: surf to it from the Admin tab on your TestFlight build"
+echo "Verified channel: $UPDATE_CHANNEL ${UPDATE_URL:+($UPDATE_URL)}"
+CHANNEL_LINE="- 📡 **Channel** — \`${UPDATE_CHANNEL}\`: enter it under **Update channel** at \`folio:///admin\` on a compatible iOS release build"
 if [ -n "$UPDATE_URL" ]; then
   CHANNEL_LINE="${CHANNEL_LINE} ([update](${UPDATE_URL}))"
 fi
@@ -160,9 +144,10 @@ fi
 # list (evidence, channel), the thumbnails, the report folded away, a
 # "_Posted by_" footer. The package prints it: the verdict line is the
 # normalized one above, and the rest of the verdict file is the report.
+node scripts/agent/gh.mjs assert-pr "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA" >/dev/null
 node scripts/agent/gh.mjs comment "$PR_NUMBER" "$(evidence_tool comment "$EVIDENCE_DIR" "$EVIDENCE_URL" \
   --verdict "$VERDICT_LINE" --verdict-file /tmp/verify-verdict.md \
-  --title "Agent verification" \
+  --title "Agent verification for ${HEAD_SHA}" \
   --line "$CHANNEL_LINE" \
   --agent "the expo-bot-verify EAS workflow")"
 COMMENT_POSTED=1
@@ -172,4 +157,5 @@ set-output verdict "$VERDICT_LINE"
 # The same line with its status emoji, for the workflow's report doc.
 set-output verdict_shown "$(verdict_badge "$VERDICT_LINE")"
 set-output update_channel "$UPDATE_CHANNEL"
-set-output update_url "${UPDATE_URL:-(update group id not captured)}"
+set-output update_url "${UPDATE_URL:-}"
+case "$VERDICT_LINE" in PASS:*) ;; *) exit 1 ;; esac

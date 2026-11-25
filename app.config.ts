@@ -19,7 +19,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     updates: {
       ...config.updates,
-      enabled: Boolean(projectId),
+      enabled: Boolean(projectId) && variant !== 'verification',
       ...(projectId && { url: `https://u.expo.dev/${projectId}` }),
     },
   };

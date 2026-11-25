@@ -1,6 +1,5 @@
 name: Expo bot bridge
 
-
 on:
   issue_comment:
     types: [created]
@@ -150,7 +149,7 @@ jobs:
 
       - name: Install dependencies
         if: steps.parse.outputs.mode != 'none'
-        run: bun install --frozen-lockfile
+        run: env -u GH_TOKEN bun install --frozen-lockfile
 
       - name: Apply the requested change to the PR branch
         if: contains(fromJSON('["full","change"]'), steps.parse.outputs.mode)

@@ -38,9 +38,12 @@ fi
 
 # Hard gate: never push code that does not type-check or lint clean (the
 # PR preview workflow runs the same two checks and would go red).
-bun run typecheck
-bun run lint
-bun test
+(
+  unset GH_TOKEN GITHUB_TOKEN EXPO_TOKEN EXPO_TOKEN_SIMULATOR CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY
+  bun run typecheck
+  bun run lint
+  bun test
+)
 
 SUMMARY_LINE=$(head -n 1 "$SUMMARY_FILE" 2>/dev/null || true)
 [ -n "$SUMMARY_LINE" ] || SUMMARY_LINE="$INSTRUCTION"

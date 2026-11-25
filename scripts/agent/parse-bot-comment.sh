@@ -28,7 +28,8 @@ TARGET="${2:?second argument must be pr or issue}"
 BOT="${BOT_HANDLE:-$(node -p "require('./package.json').botHandle || '@expo-bot'")}"
 echo "handle=$BOT"
 
-FIRST_LINE=$(printf '%s' "$BODY" | head -n 1 | tr -d '\r')
+FIRST_LINE=${BODY%%$'\n'*}
+FIRST_LINE=${FIRST_LINE%$'\r'}
 # Literal match on the handle, then a whole-word boundary.
 case "$FIRST_LINE" in
   "$BOT"|"$BOT "*|"$BOT	"*) ;;

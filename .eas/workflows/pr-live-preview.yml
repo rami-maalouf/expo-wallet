@@ -38,6 +38,8 @@ jobs:
     name: 1. Fingerprint native code
     type: fingerprint
     environment: preview
+    env:
+      APP_VARIANT: verification
 
   # ── iOS ──────────────────────────────────────────────────────────────
   get_ios_build:
@@ -47,7 +49,7 @@ jobs:
     if: ${{ (inputs.platform || 'ios') == 'ios' }}
     params:
       platform: ios
-      profile: preview
+      profile: verification
       simulator: true
       fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
       wait_for_in_progress: true
@@ -59,7 +61,7 @@ jobs:
     if: ${{ !needs.get_ios_build.outputs.build_id }}
     params:
       platform: ios
-      profile: preview
+      profile: verification
       message: PR ${{ inputs.pr_number }} live preview
 
   # A found binary carries the JS it was built with; repack swaps in the
@@ -72,7 +74,7 @@ jobs:
     params:
       build_id: ${{ needs.get_ios_build.outputs.build_id }}
       # Explicit profile: workflow:validate crashes when repack omits it.
-      profile: preview
+      profile: verification
       message: PR ${{ inputs.pr_number }} live preview repack
 
   # ── Android ──────────────────────────────────────────────────────────
@@ -83,7 +85,7 @@ jobs:
     if: ${{ inputs.platform == 'android' }}
     params:
       platform: android
-      profile: preview
+      profile: verification
       fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
       wait_for_in_progress: true
 
@@ -94,7 +96,7 @@ jobs:
     if: ${{ !needs.get_android_build.outputs.build_id }}
     params:
       platform: android
-      profile: preview
+      profile: verification
       message: PR ${{ inputs.pr_number }} live preview
 
   repack_android:
@@ -104,7 +106,7 @@ jobs:
     if: ${{ needs.get_android_build.outputs.build_id }}
     params:
       build_id: ${{ needs.get_android_build.outputs.build_id }}
-      profile: preview
+      profile: verification
       message: PR ${{ inputs.pr_number }} live preview repack
 
   # ── Session ──────────────────────────────────────────────────────────

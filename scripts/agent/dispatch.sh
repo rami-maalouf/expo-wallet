@@ -28,12 +28,20 @@ INPUTS=()
 case "$MODE" in
   full|review)
     WORKFLOW=.eas/workflows/expo-bot-verify.yml
+    HEAD_SHA=$(git rev-parse --verify HEAD)
+    if [ "${DRY_RUN:-}" = 1 ]; then
+      BASE_SHA=${BASE_SHA:-$(git merge-base main HEAD)}
+    else
+      PR_JSON=$(GITHUB_TOKEN="${GH_TOKEN:?GitHub token required}" node scripts/agent/gh.mjs get-pr "$ISSUE_NUMBER")
+      BASE_SHA=$(jq -er '.baseSha' <<<"$PR_JSON")
+      GITHUB_TOKEN="$GH_TOKEN" node scripts/agent/gh.mjs assert-pr "$ISSUE_NUMBER" "$BASE_SHA" "$HEAD_SHA" >/dev/null
+    fi
     NAME=verification
     HEADING="🤖 Agent verification"
     STATUS="Reviewing the diff and checking this PR's app on an EAS cloud simulator"
-    NOTE="Review, verdict, evidence, and this PR's \`pr-${ISSUE_NUMBER}\` update channel land here as they complete."
+    NOTE="Review, verdict, evidence, and ${HEAD_SHA}'s \`pr-${ISSUE_NUMBER}-${HEAD_SHA}\` update channel land here as they complete."
     RETRY="${BOT} review"
-    INPUTS=(--input "pr_number=${ISSUE_NUMBER}" --input "instruction=${INSTRUCTION}")
+    INPUTS=(--ref "$HEAD_SHA" --input "pr_number=${ISSUE_NUMBER}" --input "head_sha=$HEAD_SHA" --input "base_sha=$BASE_SHA" --input "instruction=${INSTRUCTION}")
     ;;
   preview)
     # "preview [minutes] [ios|android] [device]", words in any order.

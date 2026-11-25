@@ -131,7 +131,7 @@ screenshotUrls.forEach((url, i) => {
   const ext = /\.(jpe?g)(\?|$)/i.test(url) ? "jpg" : "png";
   const path = `${SHOTS}/${i + 1}.${ext}`;
   try {
-    execFileSync("curl", ["-fsSL", "--max-time", "60", "-o", path, url], {
+    execFileSync("curl", ["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--max-time", "60", "-o", path, "--", url], {
       stdio: "inherit",
     });
     shotPaths.push(path);

@@ -41,4 +41,4 @@ jobs:
 
         - 🐙 **[GitHub issue](${{ needs.intake.outputs.issue_url }})**: device, build, and the symbolicated crash log
         - 🤖 **[expo-bot run](${{ needs.intake.outputs.run_url }})**: replicating on an Expo Simulator, then opening and verifying a PR
-        - 📡 **Channel**: the fix PR gets its own `pr-<number>` update channel; surf to it from the Admin tab on your TestFlight build
+        - 📡 **Channel**: the fix PR gets its own `pr-<number>-<sha>` update channel; enter it under **Update channel** at `folio:///admin` on a compatible iOS release build

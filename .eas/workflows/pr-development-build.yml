@@ -24,6 +24,8 @@ jobs:
     name: 1. Fingerprint native code
     type: fingerprint
     environment: development
+    env:
+      APP_VARIANT: develop
 
   find_ios_build:
     name: 2. Find reusable iOS build

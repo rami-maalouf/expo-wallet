@@ -19,17 +19,15 @@ COMMENT_POSTED=""
 cleanup() {
   code=$?
   if [ "$code" -ne 0 ] && [ -z "$COMMENT_POSTED" ]; then
-    node scripts/agent/gh.mjs comment "$PR_NUMBER" "## 🤖 Automated code review
-
-⚠️ **Review errored before it could complete** — see the expo-bot-verify run logs on EAS.
-
-_Posted by the expo-bot-verify EAS workflow._" || true
+    if node scripts/agent/gh.mjs assert-pr "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA" >/dev/null; then
+      node scripts/agent/gh.mjs comment "$PR_NUMBER" "The agent run for \`$HEAD_SHA\` did not complete. See its EAS workflow logs." || true
+    fi
   fi
 }
 trap cleanup EXIT
 
-node scripts/agent/gh.mjs get-pr "$PR_NUMBER" > /tmp/pr-info.json
-node scripts/agent/gh.mjs get-pr-diff "$PR_NUMBER" > /tmp/pr.diff
+node scripts/agent/gh.mjs assert-pr "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA" > /tmp/pr-info.json
+node scripts/agent/gh.mjs get-pr-diff "$BASE_SHA" "$HEAD_SHA" > /tmp/pr.diff
 
 cap_diff /tmp/pr.diff
 
@@ -79,7 +77,8 @@ ${REVIEW_NOTES}
 </details>
 "
 fi
-node scripts/agent/gh.mjs comment "$PR_NUMBER" "## 🤖 Automated code review
+node scripts/agent/gh.mjs assert-pr "$PR_NUMBER" "$BASE_SHA" "$HEAD_SHA" >/dev/null
+node scripts/agent/gh.mjs comment "$PR_NUMBER" "## 🤖 Automated code review for \`$HEAD_SHA\`
 
 ${REVIEW_HEAD}
 ${NOTES_BLOCK}

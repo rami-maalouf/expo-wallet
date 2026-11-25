@@ -12,6 +12,8 @@ jobs:
     name: 1. Fingerprint native code
     type: fingerprint
     environment: preview
+    env:
+      APP_VARIANT: preview
 
   get_ios_build:
     name: 2. Find iOS preview build
@@ -28,6 +30,8 @@ jobs:
     name: 3. Publish OTA update to preview (JS-only change)
     type: update
     environment: preview
+    env:
+      APP_VARIANT: preview
     needs: [get_ios_build]
     if: ${{ needs.get_ios_build.outputs.build_id }}
     params:

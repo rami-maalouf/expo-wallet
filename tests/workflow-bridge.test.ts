@@ -1,8 +1,11 @@
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
+const base = "a".repeat(40);
+const first = "b".repeat(40);
+const second = "c".repeat(40);
 
 function script(name: string, args: string[], env: Record<string, string> = {}) {
   return execFileSync("bash", [`scripts/agent/${name}.sh`, ...args], {
@@ -17,6 +20,33 @@ test("a reviewer can request iOS verification without asking the bot to change c
   expect(parsed).toContain("mode=review\n");
   expect(parsed).toContain("instruction=verify the retry\n");
   expect(script("parse-bot-comment", ["@expo-bottle review", "pr"])).toContain("mode=none\n");
+});
+
+test("a second push supersedes the first verdict and preserves the original comparison", () => {
+  const repo = "fixture/folio";
+  function github(current: string, ...args: string[]) {
+    const pr = {
+      state: "open",
+      base: { sha: base, repo: { full_name: repo } },
+      head: { sha: current, repo: { full_name: repo } },
+    };
+    const mock = `
+      globalThis.fetch = async (url) => {
+        const path = new URL(url).pathname;
+        if (path === "/repos/${repo}/pulls/17") return Response.json(${JSON.stringify(pr)});
+        if (path === "/repos/${repo}/compare/${base}...${first}") return new Response("original diff");
+        throw Error("unexpected GitHub request: " + path);
+      };
+    `;
+    return spawnSync("node", ["--import", "data:text/javascript," + encodeURIComponent(mock),
+      "scripts/agent/gh.mjs", ...args], {
+      cwd: root, encoding: "utf8",
+      env: { PATH: process.env.PATH, NODE_ENV: "test", GH_REPO: repo, GITHUB_TOKEN: "fixture" },
+    });
+  }
+  expect(github(first, "assert-pr", "17", base, first).status).toBe(0);
+  expect(github(second, "assert-pr", "17", base, first).status).not.toBe(0);
+  expect(github(second, "get-pr-diff", base, first).stdout.trim()).toBe("original diff");
 });
 
 test.each([
