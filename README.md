@@ -1,0 +1,24 @@
+# Folio
+
+A two-screen native banking demo for reviewing a card-freeze change. The account and the issuer are fictional. The issuer keeps its confirmed status and rehearsal attempt count in a local SQLite record.
+
+## Run on iOS
+
+Install with `bun install --frozen-lockfile`. With Xcode and CocoaPods installed, run `bun run ios` to build and open the iOS simulator app. For a standalone simulator build with the JavaScript embedded, run `bun run ios --configuration Release`. Run `bun run typecheck` and `bun test` for the local checks.
+
+Expo Go on SDK 58 can run the Skia version with `bun start --go`. The custom native build also links WebGPU. Skia draws the copper engraving, Reanimated drives horizontal tilt and flip, and the WebGPU compute pass generates the fine crystal texture when freezing succeeds. Tap the card on its detail screen to turn it over, or drag horizontally to move its reflection. Reduce Motion keeps the face switch immediate.
+
+## Record a take
+
+Open `folio:///rehearsal-reset` in the installed app to reset the issuer and return to the account. In Expo Go, append `/--/rehearsal-reset` to the running project's exp URL. The reset route is separate from the cardholder interface.
+
+1. Open the debit card ending in 2048. Start the recording with the card active.
+2. Tap **Freeze card**. The first request is rejected. Verify the screen still says **Active**, explains that purchases are still enabled, and offers **Try again**.
+3. Tap **Try again**. Wait for **Frozen** and check that new purchases are paused. Return to the account and verify that its card row also says **Frozen**.
+4. Relaunch, reopen the card, and check it is still frozen. Tap **Unfreeze card** and confirm **Active**. The reset link rearms the first rejection for the next take.
+
+A passing reviewer verdict requires all four observations. Record what happened and the first mismatch on failure. The companion issuer tests exercise the same state transitions and simulate a failed storage write.
+
+The card interaction takes inspiration from [React Native Motion Lab](https://github.com/hewad-mubariz/react-native-motion-lab/tree/main/src/screens/CardFlipScreen). The shaders and artwork are original to Folio.
+
+With an installed iOS build and a device-bound agent-device launcher, `scripts/check-card-ios.sh /path/to/agent-device` resets the fixture and verifies the full flow through relaunch and unfreeze.

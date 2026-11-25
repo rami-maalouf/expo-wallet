@@ -1,0 +1,21 @@
+{
+  "expo": {
+    "name": "Folio",
+    "slug": "folio-card-demo",
+    "version": "1.0.0",
+    "scheme": "folio",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      "expo-sqlite"
+    ],
+    "ios": {
+      "bundleIdentifier": "dev.expo.demos.folio"
+    },
+    "android": {
+      "package": "dev.expo.demos.folio"
+    },
+    "icon": "./assets/icon.png"
+  }
+}
