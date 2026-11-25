@@ -26,7 +26,7 @@ function RootLayout() {
             headerTitleStyle: { fontFamily: serif, fontSize: 26, fontWeight: '400' },
           }} />
           <Stack.Screen name="card" options={{ title: 'Your card', headerBackButtonDisplayMode: 'minimal' }} />
-          <Stack.Screen name="admin" options={{ title: 'Workflow settings' }} />
+          <Stack.Screen name="admin" options={{ title: 'Workflow settings', headerBackButtonDisplayMode: 'minimal' }} />
         </Stack>
         <UpdateMonitor />
       </IssuerProvider>
