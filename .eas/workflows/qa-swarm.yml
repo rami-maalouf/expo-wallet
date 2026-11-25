@@ -1,0 +1,319 @@
+name: QA swarm
+
+on:
+  workflow_dispatch:
+    inputs:
+      include_android:
+        type: boolean
+        description: Also run freeze and persistence on EAS cloud Android emulators
+        default: false
+      pr_number:
+        description: Pull request to report on (empty = dashboard report only)
+        type: string
+        default: ""
+
+concurrency:
+  group: ${{ workflow.filename }}-${{ github.ref }}
+  cancel_in_progress: true
+
+jobs:
+  fingerprint:
+    name: 1. Fingerprint native code
+    type: fingerprint
+    environment: preview
+
+  get_ios_build:
+    name: 2. Find iOS simulator build
+    type: get-build
+    needs: [fingerprint]
+    params:
+      platform: ios
+      profile: preview
+      simulator: true
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build_ios:
+    name: 3. Build iOS simulator (native changed)
+    type: build
+    needs: [get_ios_build]
+    if: ${{ !needs.get_ios_build.outputs.build_id }}
+    params:
+      platform: ios
+      profile: preview
+      message: QA swarm
+
+  repack_ios:
+    name: 4. Repack iOS with this JS
+    type: repack
+    needs: [get_ios_build]
+    if: ${{ needs.get_ios_build.outputs.build_id }}
+    params:
+      build_id: ${{ needs.get_ios_build.outputs.build_id }}
+      # Explicit profile: workflow:validate crashes when repack omits it.
+      profile: preview
+      message: QA swarm
+
+  qa_ios_freeze:
+    name: "5. Lane: iOS · Freeze"
+    needs: [get_ios_build]
+    after: [build_ios, repack_ios]
+    environment: production
+    env:
+      BUILD_ID: ${{ after.build_ios.outputs.build_id || after.repack_ios.outputs.build_id }}
+      BUILD_STATUS: ${{ after.build_ios.status }}
+      REPACK_STATUS: ${{ after.repack_ios.status }}
+      PLATFORM: ios
+      FLOW: freeze
+      PR_NUMBER: ${{ inputs.pr_number }}
+    outputs:
+      verdict: ${{ steps.qa.outputs.verdict }}
+      evidence_url: ${{ steps.qa.outputs.evidence_url }}
+      metrics: ${{ steps.qa.outputs.metrics }}
+      seconds: ${{ steps.qa.outputs.seconds }}
+      sim_minutes: ${{ steps.qa.outputs.sim_minutes }}
+      thumbs: ${{ steps.qa.outputs.thumbs }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - id: qa
+        run: bash scripts/agent/qa-flow.sh
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: qa-ios-freeze-evidence
+          path: evidence/**/*
+
+  qa_ios_persistence:
+    name: "5. Lane: iOS · Persistence"
+    needs: [get_ios_build]
+    after: [build_ios, repack_ios]
+    environment: production
+    env:
+      BUILD_ID: ${{ after.build_ios.outputs.build_id || after.repack_ios.outputs.build_id }}
+      BUILD_STATUS: ${{ after.build_ios.status }}
+      REPACK_STATUS: ${{ after.repack_ios.status }}
+      PLATFORM: ios
+      FLOW: persistence
+      PR_NUMBER: ${{ inputs.pr_number }}
+    outputs:
+      verdict: ${{ steps.qa.outputs.verdict }}
+      evidence_url: ${{ steps.qa.outputs.evidence_url }}
+      metrics: ${{ steps.qa.outputs.metrics }}
+      seconds: ${{ steps.qa.outputs.seconds }}
+      sim_minutes: ${{ steps.qa.outputs.sim_minutes }}
+      thumbs: ${{ steps.qa.outputs.thumbs }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - id: qa
+        run: bash scripts/agent/qa-flow.sh
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: qa-ios-persistence-evidence
+          path: evidence/**/*
+
+  qa_ios_card_motion:
+    name: "5. Lane: iOS · Card motion"
+    needs: [get_ios_build]
+    after: [build_ios, repack_ios]
+    environment: production
+    env:
+      BUILD_ID: ${{ after.build_ios.outputs.build_id || after.repack_ios.outputs.build_id }}
+      BUILD_STATUS: ${{ after.build_ios.status }}
+      REPACK_STATUS: ${{ after.repack_ios.status }}
+      PLATFORM: ios
+      FLOW: card-motion
+      PR_NUMBER: ${{ inputs.pr_number }}
+    outputs:
+      verdict: ${{ steps.qa.outputs.verdict }}
+      evidence_url: ${{ steps.qa.outputs.evidence_url }}
+      metrics: ${{ steps.qa.outputs.metrics }}
+      seconds: ${{ steps.qa.outputs.seconds }}
+      sim_minutes: ${{ steps.qa.outputs.sim_minutes }}
+      thumbs: ${{ steps.qa.outputs.thumbs }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - id: qa
+        run: bash scripts/agent/qa-flow.sh
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: qa-ios-card-motion-evidence
+          path: evidence/**/*
+
+  get_android_build:
+    name: 2. Find Android build
+    type: get-build
+    needs: [fingerprint]
+    if: ${{ inputs.include_android }}
+    params:
+      platform: android
+      profile: preview
+      fingerprint_hash: ${{ needs.fingerprint.outputs.android_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build_android:
+    name: 3. Build Android (native changed)
+    type: build
+    needs: [get_android_build]
+    if: ${{ !needs.get_android_build.outputs.build_id }}
+    params:
+      platform: android
+      profile: preview
+      message: QA swarm
+
+
+  repack_android:
+    name: 4. Repack Android with this JS
+    type: repack
+    needs: [get_android_build]
+    if: ${{ needs.get_android_build.outputs.build_id }}
+    params:
+      build_id: ${{ needs.get_android_build.outputs.build_id }}
+      profile: preview
+      message: QA swarm
+
+  qa_android_freeze:
+    name: "5. Lane: Android · Freeze"
+    needs: [get_android_build]
+    after: [build_android, repack_android]
+    if: ${{ inputs.include_android }}
+    environment: production
+    env:
+      BUILD_ID: ${{ after.build_android.outputs.build_id || after.repack_android.outputs.build_id }}
+      BUILD_STATUS: ${{ after.build_android.status }}
+      REPACK_STATUS: ${{ after.repack_android.status }}
+      PLATFORM: android
+      FLOW: freeze
+      PR_NUMBER: ${{ inputs.pr_number }}
+    outputs:
+      verdict: ${{ steps.qa.outputs.verdict }}
+      evidence_url: ${{ steps.qa.outputs.evidence_url }}
+      metrics: ${{ steps.qa.outputs.metrics }}
+      seconds: ${{ steps.qa.outputs.seconds }}
+      sim_minutes: ${{ steps.qa.outputs.sim_minutes }}
+      thumbs: ${{ steps.qa.outputs.thumbs }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - id: qa
+        run: bash scripts/agent/qa-flow.sh
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: qa-android-freeze-evidence
+          path: evidence/**/*
+
+  qa_android_persistence:
+    name: "5. Lane: Android · Persistence"
+    needs: [get_android_build]
+    after: [build_android, repack_android]
+    if: ${{ inputs.include_android }}
+    environment: production
+    env:
+      BUILD_ID: ${{ after.build_android.outputs.build_id || after.repack_android.outputs.build_id }}
+      BUILD_STATUS: ${{ after.build_android.status }}
+      REPACK_STATUS: ${{ after.repack_android.status }}
+      PLATFORM: android
+      FLOW: persistence
+      PR_NUMBER: ${{ inputs.pr_number }}
+    outputs:
+      verdict: ${{ steps.qa.outputs.verdict }}
+      evidence_url: ${{ steps.qa.outputs.evidence_url }}
+      metrics: ${{ steps.qa.outputs.metrics }}
+      seconds: ${{ steps.qa.outputs.seconds }}
+      sim_minutes: ${{ steps.qa.outputs.sim_minutes }}
+      thumbs: ${{ steps.qa.outputs.thumbs }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - id: qa
+        run: bash scripts/agent/qa-flow.sh
+      - uses: eas/upload_artifact
+        if: ${{ always() }}
+        with:
+          type: other
+          name: qa-android-persistence-evidence
+          path: evidence/**/*
+
+
+  summarize:
+    name: 6. Stitch the swarm report
+    after:
+      [qa_ios_freeze, qa_ios_persistence, qa_ios_card_motion, qa_android_freeze, qa_android_persistence]
+    environment: production
+    env:
+      PR_NUMBER: ${{ inputs.pr_number }}
+      INCLUDE_ANDROID: ${{ inputs.include_android && 'true' || 'false' }}
+      L1_STATUS: ${{ after.qa_ios_freeze.status }}
+      L1_VERDICT: ${{ after.qa_ios_freeze.outputs.verdict }}
+      L1_EVIDENCE: ${{ after.qa_ios_freeze.outputs.evidence_url }}
+      L1_METRICS: ${{ after.qa_ios_freeze.outputs.metrics }}
+      L1_SECONDS: ${{ after.qa_ios_freeze.outputs.seconds }}
+      L1_SIM_MIN: ${{ after.qa_ios_freeze.outputs.sim_minutes }}
+      L1_THUMBS: ${{ after.qa_ios_freeze.outputs.thumbs }}
+      L2_STATUS: ${{ after.qa_ios_persistence.status }}
+      L2_VERDICT: ${{ after.qa_ios_persistence.outputs.verdict }}
+      L2_EVIDENCE: ${{ after.qa_ios_persistence.outputs.evidence_url }}
+      L2_METRICS: ${{ after.qa_ios_persistence.outputs.metrics }}
+      L2_SECONDS: ${{ after.qa_ios_persistence.outputs.seconds }}
+      L2_SIM_MIN: ${{ after.qa_ios_persistence.outputs.sim_minutes }}
+      L2_THUMBS: ${{ after.qa_ios_persistence.outputs.thumbs }}
+      L3_STATUS: ${{ after.qa_ios_card_motion.status }}
+      L3_VERDICT: ${{ after.qa_ios_card_motion.outputs.verdict }}
+      L3_EVIDENCE: ${{ after.qa_ios_card_motion.outputs.evidence_url }}
+      L3_METRICS: ${{ after.qa_ios_card_motion.outputs.metrics }}
+      L3_SECONDS: ${{ after.qa_ios_card_motion.outputs.seconds }}
+      L3_SIM_MIN: ${{ after.qa_ios_card_motion.outputs.sim_minutes }}
+      L3_THUMBS: ${{ after.qa_ios_card_motion.outputs.thumbs }}
+      L4_STATUS: ${{ after.qa_android_freeze.status }}
+      L4_VERDICT: ${{ after.qa_android_freeze.outputs.verdict }}
+      L4_EVIDENCE: ${{ after.qa_android_freeze.outputs.evidence_url }}
+      L4_METRICS: ${{ after.qa_android_freeze.outputs.metrics }}
+      L4_SECONDS: ${{ after.qa_android_freeze.outputs.seconds }}
+      L4_SIM_MIN: ${{ after.qa_android_freeze.outputs.sim_minutes }}
+      L4_THUMBS: ${{ after.qa_android_freeze.outputs.thumbs }}
+      L5_STATUS: ${{ after.qa_android_persistence.status }}
+      L5_VERDICT: ${{ after.qa_android_persistence.outputs.verdict }}
+      L5_EVIDENCE: ${{ after.qa_android_persistence.outputs.evidence_url }}
+      L5_METRICS: ${{ after.qa_android_persistence.outputs.metrics }}
+      L5_SECONDS: ${{ after.qa_android_persistence.outputs.seconds }}
+      L5_SIM_MIN: ${{ after.qa_android_persistence.outputs.sim_minutes }}
+      L5_THUMBS: ${{ after.qa_android_persistence.outputs.thumbs }}
+    outputs:
+      headline: ${{ steps.report.outputs.headline }}
+      timing: ${{ steps.report.outputs.timing }}
+      fleet: ${{ steps.report.outputs.fleet }}
+      lanes: ${{ steps.report.outputs.lanes }}
+    steps:
+      - uses: eas/checkout
+      # comment-lib.sh runs eas-simulator-evidence from node_modules.
+      - uses: eas/install_node_modules
+      - id: report
+        run: bash scripts/agent/qa-swarm-report.sh
+
+  report:
+    name: 7. Swarm report
+    type: doc
+    needs: [summarize]
+    params:
+      md: |
+        # 🐝 QA swarm report
+
+        > ${{ needs.summarize.outputs.headline }}
+
+        Each lane ran on its own Expo Simulator. A lane's job status is its QA verdict.
+
+        - ⏱ **Parallel** — ${{ needs.summarize.outputs.timing }}
+        - 📱 **Fleet** — ${{ needs.summarize.outputs.fleet }}
+
+        ### Lanes
+
+        ${{ needs.summarize.outputs.lanes }}

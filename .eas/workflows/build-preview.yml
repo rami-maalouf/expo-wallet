@@ -1,0 +1,45 @@
+name: Build or update the preview channel
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ workflow.filename }}-${{ github.ref }}
+  cancel_in_progress: true
+
+jobs:
+  fingerprint:
+    name: 1. Fingerprint native code
+    type: fingerprint
+    environment: preview
+
+  get_ios_build:
+    name: 2. Find iOS preview build
+    type: get-build
+    needs: [fingerprint]
+    params:
+      platform: ios
+      profile: preview
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      # Reuse an in-flight build instead of spawning a duplicate.
+      wait_for_in_progress: true
+
+  update:
+    name: 3. Publish OTA update to preview (JS-only change)
+    type: update
+    environment: preview
+    needs: [get_ios_build]
+    if: ${{ needs.get_ios_build.outputs.build_id }}
+    params:
+      platform: ios
+      channel: preview
+
+  build_ios:
+    name: 3. Build iOS preview (native changed)
+    type: build
+    needs: [get_ios_build]
+    if: ${{ !needs.get_ios_build.outputs.build_id }}
+    params:
+      platform: ios
+      profile: preview
+      message: Folio manual iOS build

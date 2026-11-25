@@ -22,3 +22,7 @@ A passing reviewer verdict requires all four observations. Record what happened 
 The card interaction takes inspiration from [React Native Motion Lab](https://github.com/hewad-mubariz/react-native-motion-lab/tree/main/src/screens/CardFlipScreen). The shaders and artwork are original to Folio.
 
 With an installed iOS build and a device-bound agent-device launcher, `scripts/check-card-ios.sh /path/to/agent-device` resets the fixture and verifies the full flow through relaunch and unfreeze.
+
+## Agentic workflows
+
+See [Rehearse workflows with Folio](WORKFLOWS.md) for the PR verification, simulator previews, QA swarm, TestFlight and release recipes, plus the setup for a shared rehearsal.

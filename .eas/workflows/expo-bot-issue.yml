@@ -1,0 +1,127 @@
+name: Expo bot issue triage
+
+# A new @expo-bot comment on the same issue replaces the run in progress.
+concurrency:
+  group: ${{ workflow.filename }}-issue-${{ inputs.issue_number }}
+  cancel_in_progress: true
+
+on:
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: The issue number to replicate and triage
+        type: string
+        required: true
+      instruction:
+        description: Optional guidance (text after @expo-bot in the comment)
+        type: string
+        default: ""
+      base_branch:
+        description: Branch the issue is validated against; also the fix PR base
+        type: string
+        default: main
+      auto_verify:
+        description: '"false" to skip dispatching expo-bot-verify on the fix PR (string: EAS rejects boolean inputs interpolated into env)'
+        type: string
+        default: "true"
+
+jobs:
+  fingerprint:
+    name: 1. Fingerprint native code
+    type: fingerprint
+    environment: preview
+
+  get_build:
+    name: 2. Find matching simulator build
+    type: get-build
+    needs: [fingerprint]
+    params:
+      platform: ios
+      profile: preview
+      simulator: true
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build:
+    name: 3. Build iOS simulator (native changed)
+    type: build
+    needs: [get_build]
+    if: ${{ !needs.get_build.outputs.build_id }}
+    params:
+      platform: ios
+      profile: preview
+      message: Issue ${{ inputs.issue_number }} expo-bot triage
+
+  # A found binary carries the JS it was built with; repack swaps in the
+  # base branch's JS. A fresh build (above) already has it, so no repack then.
+  repack:
+    name: 4. Repack with the base branch's JS
+    type: repack
+    needs: [get_build]
+    if: ${{ needs.get_build.outputs.build_id }}
+    params:
+      build_id: ${{ needs.get_build.outputs.build_id }}
+      # Explicit profile: workflow:validate crashes when repack omits it.
+      profile: preview
+      message: Issue ${{ inputs.issue_number }} expo-bot triage
+
+  validate:
+    name: 5. Replicate on an Expo Simulator
+    needs: [get_build]
+    after: [build, repack]
+    environment: production
+    env:
+      BUILD_ID: ${{ after.build.outputs.build_id || after.repack.outputs.build_id }}
+      BUILD_STATUS: ${{ after.build.status }}
+      REPACK_STATUS: ${{ after.repack.status }}
+      ISSUE_NUMBER: ${{ inputs.issue_number }}
+      INSTRUCTION: ${{ inputs.instruction }}
+      BASE_BRANCH: ${{ inputs.base_branch }}
+      AUTO_VERIFY: ${{ inputs.auto_verify }}
+    outputs:
+      evidence_url: ${{ steps.validate.outputs.evidence_url }}
+      verdict: ${{ steps.validate.outputs.verdict }}
+      verdict_shown: ${{ steps.validate.outputs.verdict_shown }}
+      pr_url: ${{ steps.validate.outputs.pr_url }}
+      verify_run_url: ${{ steps.validate.outputs.verify_run_url }}
+    steps:
+      - uses: eas/checkout
+      # app.config.ts imports from expo/config; eas-cli can't read the
+      # project config until node_modules exist.
+      - uses: eas/install_node_modules
+      - id: validate
+        name: Replicate, collect evidence, fix or explain
+        run: |
+          set -euo pipefail
+          if ! [[ "$ISSUE_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "issue_number input not interpolated; cannot continue."
+            exit 1
+          fi
+          bash scripts/agent/validate-issue.sh
+
+  blocked:
+    name: 6. Triage failed
+    type: doc
+    after: [validate]
+    if: ${{ after.validate.status == 'failure' }}
+    params:
+      md: |
+        # 🚫 Issue triage did not complete
+
+        The run failed before a clean verdict and evidence publish. A status
+        comment was posted on the issue; details are in the
+        "5. Replicate on an Expo Simulator" job logs.
+
+  report:
+    name: 6. Triage report
+    type: doc
+    needs: [validate]
+    params:
+      md: |
+        # 🤖 Expo bot triage for issue #${{ inputs.issue_number }}
+
+        > ${{ needs.validate.outputs.verdict_shown }}
+
+        - 🔧 **Fix PR**: ${{ needs.validate.outputs.pr_url }}
+        - 🧪 **Verification run** (review + a second Expo Simulator; lands on the PR): ${{ needs.validate.outputs.verify_run_url }}
+        - 🖼️ **[Evidence site](${{ needs.validate.outputs.evidence_url }})**: screenshots from the simulator run

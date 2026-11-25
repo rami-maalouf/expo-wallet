@@ -1,0 +1,178 @@
+name: Expo bot bridge
+
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  # Change modes push commits to the PR branch.
+  contents: write
+  issues: write
+  # Reading /pulls/N and reacting to a PR comment both need
+  # pull-request access.
+  pull-requests: write
+
+jobs:
+  route:
+    name: Route the bot comment
+    runs-on: ubuntu-latest
+    # "@expo-bot" as a whole word: followed by a space, a line break
+    # (\r\n from the web UI, \n from the API), or nothing. "@expo-bottle"
+    # does not match. parse-bot-comment.sh enforces the same boundary.
+    # Author gate only: the mention itself ("botHandle" in package.json) is
+    # checked by the parse step, which needs the checkout. Comments by
+    # others never start a job; a trusted comment that is not for the bot
+    # ends after the parse step, in seconds.
+    if: >-
+      vars.FOLIO_AGENT_WORKFLOWS_ENABLED == 'true' &&
+      contains(github.event.comment.body, '@') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EXPO_ACCOUNT_OWNER: ${{ vars.EXPO_ACCOUNT_OWNER }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      ACTOR: ${{ github.event.comment.user.login }}
+      TARGET: ${{ github.event.issue.pull_request != null && 'pr' || 'issue' }}
+      ACTION_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check repository write permission
+        run: |
+          permission=$(gh api "repos/$GH_REPO/collaborators/$ACTOR/permission" --jq .permission)
+          case "$permission" in
+            admin|maintain|write) ;;
+            *) echo "Repository write permission is required."; exit 1 ;;
+          esac
+
+      # Just enough of the default branch to read the mention and parse the
+      # comment; the PR head is checked out below once the comment is ours.
+      # Cone mode (the default) includes the root files, so package.json
+      # comes along. Non-cone mode must not be used here: the action sets
+      # core.sparseCheckout in the main git config for it, and the second
+      # checkout's `git sparse-checkout disable` only clears the worktree
+      # config, so the PR checkout stays sparse and setup-node finds no
+      # lockfile.
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: scripts/agent
+          persist-credentials: false
+
+      - name: Parse the mode and instruction
+        id: parse
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        run: |
+          set -o pipefail
+          bash scripts/agent/parse-bot-comment.sh "$COMMENT_BODY" "$TARGET" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Acknowledge the comment with an eyes reaction
+        if: steps.parse.outputs.mode != 'none'
+        run: |
+          gh api "repos/${GH_REPO}/issues/comments/${{ github.event.comment.id }}/reactions" \
+            -f content=eyes >/dev/null || true
+
+      - name: Look up the PR head (fork guard)
+        id: pr
+        if: steps.parse.outputs.mode != 'none' && env.TARGET == 'pr'
+        run: |
+          # Both the change agent and the EAS workflow run PR code with
+          # this project's secrets, so refuse PRs from forks outright.
+          PR_JSON=$(gh api "repos/${GH_REPO}/pulls/${ISSUE_NUMBER}")
+          HEAD_REPO=$(echo "$PR_JSON" | jq -r '.head.repo.full_name')
+          HEAD_BRANCH=$(echo "$PR_JSON" | jq -r '.head.ref')
+          STATE=$(echo "$PR_JSON" | jq -r '.state')
+          if [ "$HEAD_REPO" != "$GH_REPO" ]; then
+            echo "PR head is fork '$HEAD_REPO'; refusing to run agent workflows on it."
+            exit 1
+          fi
+          if [ "$STATE" != "open" ]; then
+            echo "PR is $STATE; not running the bot on it."
+            exit 1
+          fi
+          DEFAULT_BRANCH=$(jq -r '.repository.default_branch' "$GITHUB_EVENT_PATH")
+          if [[ "$HEAD_BRANCH" == "$DEFAULT_BRANCH" || "$HEAD_BRANCH" == "develop" || "$HEAD_BRANCH" == "production" || "$HEAD_BRANCH" == "preview" ]]; then
+            echo "The bot only operates on feature branches."
+            exit 1
+          fi
+          echo "sha=$(jq -r '.head.sha' <<<"$PR_JSON")" >> "$GITHUB_OUTPUT"
+          echo "branch=$HEAD_BRANCH" >> "$GITHUB_OUTPUT"
+
+      # pin the checked-out revision to the validated same-repository head.
+      - uses: actions/checkout@v5
+        if: steps.parse.outputs.mode != 'none'
+        with:
+          ref: ${{ steps.pr.outputs.sha || github.sha }}
+          persist-credentials: false
+
+      - name: Check the secrets this mode needs
+        if: steps.parse.outputs.mode != 'none'
+        env:
+          BOT_HANDLE: ${{ steps.parse.outputs.handle }}
+          MODE: ${{ steps.parse.outputs.mode }}
+          # A secret cannot be read in an `if`; compare it to '' here.
+          HAS_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+          HAS_MODEL_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          MISSING=""
+          case "$MODE" in
+            full|review|preview|issue)
+              [ "$HAS_EXPO_TOKEN" = "true" ] || MISSING="EXPO_TOKEN" ;;
+          esac
+          case "$MODE" in
+            full|change)
+              [ "$HAS_MODEL_TOKEN" = "true" ] || MISSING="${MISSING:+$MISSING and }CLAUDE_CODE_OAUTH_TOKEN (or ANTHROPIC_API_KEY)" ;;
+          esac
+          [ -n "$MISSING" ] || exit 0
+          case "$MODE" in
+            issue) COMMAND="${BOT_HANDLE}" ;;
+            full) COMMAND="${BOT_HANDLE} <instruction>" ;;
+            *) COMMAND="${BOT_HANDLE} ${MODE}" ;;
+          esac
+          bash scripts/agent/bot-comment.sh "🤖 Expo bot" \
+            "⚠️ **This repository has no \`${MISSING}\` secret**, so \`${COMMAND}\` cannot run. The bot spends only tokens you add yourself: see \"Bring your own tokens\" in the README, add the secret under Settings → Secrets and variables → Actions, then comment again."
+          exit 1
+
+      - uses: actions/setup-node@v5
+        if: steps.parse.outputs.mode != 'none'
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # app.config.ts imports from expo/config; eas-cli can't read the
+      # project config (workflow:run) until node_modules exist. The
+      # change agent's tsc gate needs them too.
+      - uses: oven-sh/setup-bun@v2
+        if: steps.parse.outputs.mode != 'none'
+        with:
+          bun-version: "1.4.3"
+
+      - name: Install dependencies
+        if: steps.parse.outputs.mode != 'none'
+        run: bun install --frozen-lockfile
+
+      - name: Apply the requested change to the PR branch
+        if: contains(fromJSON('["full","change"]'), steps.parse.outputs.mode)
+        env:
+          BOT_HANDLE: ${{ steps.parse.outputs.handle }}
+          PR_NUMBER: ${{ github.event.issue.number }}
+          PR_BRANCH: ${{ steps.pr.outputs.branch }}
+          INSTRUCTION: ${{ steps.parse.outputs.instruction }}
+          # Runner credentials, forwarded to scripts/agent/run-agent.sh. Add
+          # your runner's secret here and in the check above.
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: bash scripts/agent/apply-change.sh
+
+      # dispatch.sh posts the status comment itself, or the failure
+      # comment (with a link to this run) when the dispatch does not start.
+      - name: Dispatch the EAS workflow and post the status comment
+        if: steps.parse.outputs.mode != 'change' && steps.parse.outputs.mode != 'none'
+        env:
+          BOT_HANDLE: ${{ steps.parse.outputs.handle }}
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MODE: ${{ steps.parse.outputs.mode }}
+          INSTRUCTION: ${{ steps.parse.outputs.instruction }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash scripts/agent/dispatch.sh

@@ -1,0 +1,85 @@
+name: PR development builds
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    if: ${{ github.event.pull_request.head.repo.id == github.event.pull_request.base.repo.id && !github.event.pull_request.draft && github.event.pull_request.head.ref != 'develop' }}
+    branches:
+      - main
+      - develop
+    paths:
+      - "**/*"
+      - "!**/*.md"
+      - "!.claude/**"
+      - "!.vscode/**"
+      - "!scripts/**"
+
+# A new push to the PR replaces the run for the previous push.
+concurrency:
+  group: ${{ workflow.filename }}-${{ github.ref }}
+  cancel_in_progress: true
+
+jobs:
+  fingerprint:
+    name: 1. Fingerprint native code
+    type: fingerprint
+    environment: development
+
+  find_ios_build:
+    name: 2. Find reusable iOS build
+    type: get-build
+    needs: [fingerprint]
+    params:
+      platform: ios
+      profile: development
+      # Device build: the QR code must install on a phone.
+      simulator: false
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  find_ios_simulator:
+    name: 2. Find reusable iOS simulator build
+    type: get-build
+    needs: [fingerprint]
+    params:
+      platform: ios
+      profile: development-simulator
+      simulator: true
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build_ios:
+    name: 3. Build iOS device (native changed)
+    type: build
+    needs: [find_ios_build]
+    if: ${{ !needs.find_ios_build.outputs.build_id }}
+    params:
+      platform: ios
+      profile: development
+      message: ${{ github.event.pull_request.title }}
+
+  # Simulator flavor for local and cloud-simulator use.
+  # Not posted on the PR; only device builds install from a QR code.
+  build_ios_simulator:
+    name: 3. Build iOS simulator (native changed)
+    type: build
+    needs: [find_ios_simulator]
+    if: ${{ !needs.find_ios_simulator.outputs.build_id }}
+    params:
+      platform: ios
+      profile: development-simulator
+      message: ${{ github.event.pull_request.title }}
+
+  comment:
+    name: 4. Post install QR codes
+    type: github-comment
+    # after-only ordering still runs past skipped jobs; guard explicitly.
+    after: [find_ios_build, build_ios]
+    params:
+      message: |-
+        ### 🔧 Development builds for this PR
+
+        Scan to install. Builds are reused when nothing native changed, so one you already have still works. Then load this PR's JavaScript from the preview-update comment.
+      # Reused or freshly built, whichever this run produced.
+      build_ids:
+        - ${{ after.find_ios_build.outputs.build_id || after.build_ios.outputs.build_id }}

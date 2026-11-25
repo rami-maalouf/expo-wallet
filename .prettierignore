@@ -1,0 +1,12 @@
+.agents/
+.claude/
+.expo/
+android/
+appium-artifacts/
+bun.lock
+captures/
+dist/
+expo-env.d.ts
+ios/
+licenses/
+node_modules/

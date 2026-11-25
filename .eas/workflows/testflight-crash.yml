@@ -1,0 +1,44 @@
+name: TestFlight crash intake
+
+on:
+  app_store_connect:
+    beta_feedback:
+      types:
+        - crash
+  workflow_dispatch: {}
+
+jobs:
+  approve:
+    name: Review TestFlight submission before agent triage
+    type: require-approval
+
+  intake:
+    needs: [approve]
+    name: 1. File issue and dispatch expo-bot
+    environment: production
+    env:
+      FEEDBACK_KIND: crash
+      ASC_FEEDBACK_ID: ${{ app_store_connect.beta_feedback.id }}
+      BASE_BRANCH: main
+    outputs:
+      issue_number: ${{ steps.intake.outputs.issue_number }}
+      issue_url: ${{ steps.intake.outputs.issue_url }}
+      run_url: ${{ steps.intake.outputs.run_url }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - id: intake
+        name: Fetch the crash log, triage, file, dispatch
+        run: bash scripts/agent/intake-testflight.sh
+
+  report:
+    name: 2. Intake report
+    type: doc
+    needs: [intake]
+    params:
+      md: |
+        # 💥 TestFlight crash → issue #${{ needs.intake.outputs.issue_number }}
+
+        - 🐙 **[GitHub issue](${{ needs.intake.outputs.issue_url }})**: device, build, and the symbolicated crash log
+        - 🤖 **[expo-bot run](${{ needs.intake.outputs.run_url }})**: replicating on an Expo Simulator, then opening and verifying a PR
+        - 📡 **Channel**: the fix PR gets its own `pr-<number>` update channel; surf to it from the Admin tab on your TestFlight build
