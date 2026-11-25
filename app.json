@@ -16,6 +16,9 @@
     "android": {
       "package": "dev.expo.demos.folio"
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "extra": {
+      "criticalIndex": 0
+    }
   }
 }

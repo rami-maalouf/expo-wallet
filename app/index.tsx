@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useObserve } from 'expo-observe';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -16,6 +18,8 @@ export default function Account() {
   const palette = usePalette();
   const router = useRouter();
   const issuer = useIssuer();
+  const { markInteractive } = useObserve();
+  useEffect(() => { if (issuer.ready) markInteractive(); }, [issuer.ready, markInteractive]);
   const { width, fontScale } = useWindowDimensions();
   const status = issuer.frozen ? 'Frozen' : 'Active';
   const compactRows = width / fontScale < 285;

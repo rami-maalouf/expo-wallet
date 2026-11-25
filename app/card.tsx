@@ -1,3 +1,4 @@
+import { useObserve } from 'expo-observe';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
@@ -10,6 +11,8 @@ import { useIssuer } from '../lib/issuer';
 export default function Card() {
   const palette = usePalette();
   const { frozen, ready, pending, error, change, reload, clearError } = useIssuer();
+  const { markInteractive } = useObserve();
+  useEffect(() => { if (ready) markInteractive(); }, [ready, markInteractive]);
   const [attempted, setAttempted] = useState(false);
   useFocusEffect(useCallback(() => {
     setAttempted(false);

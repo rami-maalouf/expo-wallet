@@ -1,10 +1,14 @@
+import { Observe, ObserveRoot } from 'expo-observe';
+import { UpdateMonitor } from '../components/UpdateMonitor';
 import { Stack } from 'expo-router';
 import { StatusBar, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { serif, usePalette } from '../components/theme';
 import { IssuerProvider } from '../lib/issuer';
 
-export default function RootLayout() {
+Observe.configure({ integrations: { 'expo-router': true } });
+
+function RootLayout() {
   const palette = usePalette();
   const dark = useColorScheme() === 'dark';
   return (
@@ -22,8 +26,12 @@ export default function RootLayout() {
             headerTitleStyle: { fontFamily: serif, fontSize: 26, fontWeight: '400' },
           }} />
           <Stack.Screen name="card" options={{ title: 'Your card', headerBackButtonDisplayMode: 'minimal' }} />
+          <Stack.Screen name="admin" options={{ title: 'Workflow settings' }} />
         </Stack>
+        <UpdateMonitor />
       </IssuerProvider>
     </GestureHandlerRootView>
   );
 }
+
+export default ObserveRoot.wrap(RootLayout);

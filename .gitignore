@@ -6,3 +6,14 @@ dist/
 *.log
 .DS_Store
 captures/
+.env
+.env.*
+!.env.example
+.argent/
+.claude/settings.local.json
+evidence/
+appium-artifacts/
+credentials.json
+*.p8
+*.p12
+*.mobileprovision
