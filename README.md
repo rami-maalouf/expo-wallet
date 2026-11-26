@@ -1,12 +1,16 @@
 # Folio
 
-A two-screen native banking demo for reviewing a card-freeze change. The account and the issuer are fictional. The issuer keeps its confirmed status and rehearsal attempt count in a local SQLite record.
+A native CAD banking demo with spending and savings accounts, transfers, savings targets, and debit card controls. All funds and issuer responses are fictional. The issuer keeps its confirmed status and rehearsal attempt count in a local SQLite record.
 
 ## Run on iOS
 
 Install with `bun install --frozen-lockfile`. With Xcode and CocoaPods installed, run `bun run ios` to build and open the iOS simulator app. For a standalone simulator build with the JavaScript embedded, run `bun run ios --configuration Release`. Run `bun run typecheck` and `bun test` for the local checks.
 
 Expo Go on SDK 58 can run the Skia version with `bun start --go`. The custom native build also links WebGPU. Skia draws the copper engraving, Reanimated drives horizontal tilt and flip, and the WebGPU compute pass generates the fine crystal texture when freezing succeeds. Tap the card on its detail screen to turn it over, or drag horizontally to move its reflection. Reduce Motion keeps the face switch immediate.
+
+## Move money
+
+Choose Spending or Savings, tap Transfer, enter a CAD amount, and review the remaining balance before confirming. A transfer posts to both accounts as one SQLite record. Tap either activity entry to see its receipt. On Savings, tap the target to set a new amount. The rehearsal reset below resets only the card issuer.
 
 ## Record a take
 
