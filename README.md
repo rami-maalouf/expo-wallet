@@ -26,3 +26,11 @@ A passing reviewer verdict requires all four observations. Record what happened 
 The card interaction takes inspiration from [React Native Motion Lab](https://github.com/hewad-mubariz/react-native-motion-lab/tree/main/src/screens/CardFlipScreen). The shaders and artwork are original to Folio.
 
 With an installed iOS build and a device-bound agent-device launcher, `scripts/check-card-ios.sh /path/to/agent-device` resets the fixture and verifies the full flow through relaunch and unfreeze.
+
+## Explore markets
+
+Open Markets from the account header. Search by ticker or company name, select a stock or ETF, then choose a day, month, or year. Drag across the price line to read the price and corresponding share volume. Observations are spaced by trading interval. The daily view compares against the previous close when available. Longer ranges compare with the first plotted close.
+
+The demo requests Yahoo Finance chart and search data directly. While Markets is visible it refreshes prices every minute and displays the exchange-local observation timestamp. Feed availability and delays vary. A failed refresh retains the last successful series for that symbol and range during the app session.
+
+The Skia rendering and linked price/volume cursor were informed by [Margelo’s React Native Graph](https://github.com/margelo/react-native-graph) and [CoinJar’s WAGMI Charts](https://github.com/coinjar/react-native-wagmi-charts).

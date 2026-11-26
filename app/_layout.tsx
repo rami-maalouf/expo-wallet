@@ -1,4 +1,5 @@
-import { Stack } from 'expo-router';
+import { Pressable, Text } from 'react-native';
+import { Stack, router } from 'expo-router';
 import { StatusBar, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { serif, usePalette } from '../components/theme';
@@ -19,6 +20,7 @@ export default function RootLayout() {
         }}>
           <Stack.Screen name="index" options={{
             title: 'Folio',
+            headerRight: () => <Pressable accessibilityRole="button" onPress={() => router.push('/markets')} style={{ padding: 8 }}><Text style={{ color: palette.ink }}>Markets</Text></Pressable>,
             headerTitleStyle: { fontFamily: serif, fontSize: 26, fontWeight: '400' },
           }} />
           <Stack.Screen name="card" options={{ title: 'Your card', headerBackButtonDisplayMode: 'minimal' }} />
