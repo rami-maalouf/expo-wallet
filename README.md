@@ -46,7 +46,7 @@ Folio is a demo project, simulated users. On a local iOS build, run `bun scripts
 | --- | --- | --- |
 | `folio:///rehearsal-reset?fault=transfer` | Tap Transfer, enter 1, review and confirm. | Sending transfer spins for five seconds. Authorization times out before the ledger write. |
 | `folio:///rehearsal-reset?fault=card` | Open the debit card and tap Freeze card. | The issuer rejects the first request. Expo Observe records a handled error. The card stays active until you retry. |
-| `folio:///rehearsal-reset?fault=markets` | Open Markets. | The chart request uses an obsolete path. Look for the failed GET to Yahoo Finance and the retry action. |
+| `folio:///rehearsal-reset?fault=markets` | Open Markets. | The chart request uses a misspelled path. Look for the failed GET to Yahoo Finance and the retry action. |
 | `folio:///rehearsal-reset?fault=normal` | Repeat the transfer, freeze or refresh. | The transfer creates one receipt, the first freeze succeeds and Markets uses the current endpoint. |
 
 The selected scenario persists across launches. A bare rehearsal reset restores the original card take. Background and reopen Folio to flush a completed session. See [the workflow guide](WORKFLOWS.md#follow-a-production-error) for the release flow and how to adapt it.

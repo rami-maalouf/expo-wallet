@@ -39,8 +39,8 @@ async function request(path: string, signal: AbortSignal) {
   if (!response.ok) throw Error('Market data is unavailable.');
   return response.json();
 }
-export async function fetchSeries(symbol: string, range: Range, signal: AbortSignal, legacyFeed = false) {
-  const chartPath = legacyFeed ? '/v7/finance/chart/' : '/v8/finance/chart/';
+export async function fetchSeries(symbol: string, range: Range, signal: AbortSignal, pluralChartPath = false) {
+  const chartPath = pluralChartPath ? '/v8/finance/charts/' : '/v8/finance/chart/';
   const body = await request(chartPath + encodeURIComponent(symbol) + '?' + periods[range], signal);
   return parseSeries(body.chart?.result?.[0], range);
 }
