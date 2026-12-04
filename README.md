@@ -1,12 +1,16 @@
 # Folio
 
-A two-screen native banking demo for reviewing a card-freeze change. The account and the issuer are fictional. The issuer keeps its confirmed status and rehearsal attempt count in a local SQLite record.
+A native CAD banking demo with spending and savings accounts, transfers, savings targets, and debit card controls. All funds and issuer responses are fictional. The issuer keeps its confirmed status and rehearsal attempt count in a local SQLite record.
 
 ## Run on iOS
 
 Install with `bun install --frozen-lockfile`. With Xcode and CocoaPods installed, run `bun run ios` to build and open the iOS simulator app. For a standalone simulator build with the JavaScript embedded, run `bun run ios --configuration Release`. Run `bun run typecheck` and `bun test` for the local checks.
 
 Expo Go on SDK 58 can run the Skia version with `bun start --go`. The custom native build also links WebGPU. Skia draws the copper engraving, Reanimated drives horizontal tilt and flip, and the WebGPU compute pass generates the fine crystal texture when freezing succeeds. Tap the card on its detail screen to turn it over, or drag horizontally to move its reflection. Reduce Motion keeps the face switch immediate.
+
+## Move money
+
+Choose Spending or Savings, tap Transfer, enter a CAD amount, and review the remaining balance before confirming. A transfer posts to both accounts as one SQLite record. Tap either activity entry to see its receipt. On Savings, tap the target to set a new amount. The rehearsal reset below resets only the card issuer.
 
 ## Record a take
 
@@ -26,3 +30,10 @@ With an installed iOS build and a device-bound agent-device launcher, `scripts/c
 ## Agentic workflows
 
 See [Rehearse workflows with Folio](WORKFLOWS.md) for the PR verification, simulator previews, QA swarm, TestFlight and release recipes, plus the setup for a shared rehearsal.
+## Explore markets
+
+Open Markets from the account header. Search by ticker or company name, select a stock or ETF, then choose a day, month, or year. Drag across the price line to read the price and corresponding share volume. Observations are spaced by trading interval. The daily view compares against the previous close when available. Longer ranges compare with the first plotted close.
+
+The demo requests Yahoo Finance chart and search data directly. While Markets is visible it refreshes prices every minute and displays the exchange-local observation timestamp. Feed availability and delays vary. A failed refresh retains the last successful series for that symbol and range during the app session.
+
+The Skia rendering and linked price/volume cursor were informed by [Margelo’s React Native Graph](https://github.com/margelo/react-native-graph) and [CoinJar’s WAGMI Charts](https://github.com/coinjar/react-native-wagmi-charts).

@@ -1,18 +1,18 @@
 import { useEffect } from 'react';
 import { useObserve } from 'expo-observe';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import PaymentCard from '../components/PaymentCard';
-import { type IconName, LoadState, Page } from '../components/UI';
+import { LoadState, Page } from '../components/UI';
 import { usePalette } from '../components/theme';
 import { useIssuer } from '../lib/issuer';
 
-const purchases: { merchant: string; date: string; amount: string; icon: IconName }[] = [
-  { merchant: 'Little June Café', date: 'November 24', amount: '−$6.40', icon: 'cafe-outline' },
-  { merchant: 'Northline Books', date: 'November 23', amount: '−$28.50', icon: 'book-outline' },
-  { merchant: 'Union Market', date: 'November 22', amount: '−$47.82', icon: 'storefront-outline' },
-];
+import { Balance } from '../components/Balance';
+import { money, names, statement, type Account as AccountId, type Transfer } from '../lib/accounts';
+import { savingsTarget } from '../lib/savings';
+import { readTransfers } from '../lib/ledger';
 
 export default function Account() {
   const palette = usePalette();
@@ -24,16 +24,34 @@ export default function Account() {
   const status = issuer.frozen ? 'Frozen' : 'Active';
   const compactRows = width / fontScale < 285;
 
+  const [account, select] = useState<AccountId>('spending');
+  const [transfers, setTransfers] = useState<Transfer[] | null>(null);
+  const [target, setTarget] = useState(1000000);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const reload = useCallback(() => {
+    try { setTransfers(readTransfers()); setTarget(savingsTarget()); setLoadError(null); }
+    catch { setTransfers(null); setLoadError('Your accounts could not be loaded.'); }
+  }, []);
+  useFocusEffect(reload);
+  if (!transfers) return <Page><LoadState error={loadError} retry={reload} /></Page>;
+  const { balance, entries } = statement(account, transfers);
   return (
     <Page>
-      <Text style={[styles.accountLabel, { color: palette.secondary }]}>Everyday spending</Text>
-      <Text
-        accessibilityLabel="Balance: 2,480 dollars and 60 cents Canadian"
-        style={[styles.balance, { color: palette.ink, fontSize: Math.min(58, (width - 44) / (5 * Math.max(1, fontScale / 1.3))) }]}
-      >$2,480.60</Text>
+      <View style={{ flexDirection: 'row', alignSelf: 'flex-start', backgroundColor: palette.muted, padding: 3, borderRadius: 24, marginBottom: 20 }}>
+        {(['spending', 'savings'] as const).map(key => <Pressable key={key} accessibilityRole="tab" accessibilityState={{ selected: account === key }}
+          onPress={() => select(key)} style={{ borderRadius: 21, paddingHorizontal: 19, paddingVertical: 10, backgroundColor: account === key ? palette.button : 'transparent' }}>
+          <Text style={{ fontWeight: '600', color: account === key ? palette.buttonText : palette.secondary }}>{key === 'spending' ? 'Spending' : 'Savings'}</Text>
+        </Pressable>)}
+      </View>
+      <Text style={[styles.accountLabel, { color: palette.secondary }]}>{names[account]}</Text>
+      <Balance cents={balance} />
       <Text style={[styles.caption, { color: palette.secondary }]}>Available balance · CAD</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel="Transfer money" onPress={() => router.push({ pathname: '/transfer', params: { source: account } })}
+        style={({ pressed }) => ({ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, paddingVertical: 11, paddingHorizontal: 17, borderRadius: 24, backgroundColor: palette.button, opacity: pressed ? 0.75 : 1 })}>
+        <Ionicons name="swap-horizontal" size={18} color={palette.buttonText} /><Text style={{ color: palette.buttonText, fontWeight: '600' }}>Transfer</Text>
+      </Pressable>
 
-      {issuer.ready ? (
+      {account === 'spending' && (issuer.ready ? (
         <Pressable
           accessible
           accessibilityRole="button"
@@ -57,23 +75,35 @@ export default function Account() {
             </View>
           </View>
         </Pressable>
-      ) : <LoadState error={issuer.error} retry={issuer.reload} />}
+      ) : <LoadState error={issuer.error} retry={issuer.reload} />)}
 
+      {account === 'savings' && <Pressable accessibilityRole="button" accessibilityHint="Change savings target" onPress={() => router.push('/goal')}
+        style={{ marginTop: 24, backgroundColor: palette.activeWash, borderRadius: 18, padding: 20, gap: 12 }}>
+        <View style={styles.cardFooter}><Text style={[styles.cardName, { color: palette.active }]}>Savings target</Text>
+          <Ionicons name="pencil-outline" size={17} color={palette.active} /></View>
+        <Text style={{ fontSize: 30, fontWeight: '500', color: palette.ink }}>{money(target)}</Text>
+        <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surface, overflow: 'hidden' }}>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.active, width: `${Math.min(100, balance / target * 100)}%` }} />
+        </View>
+        <Text style={{ color: palette.active }}>{balance >= target ? 'Target reached' : money(target - balance) + ' to go'}</Text>
+      </Pressable>}
       <Text accessibilityRole="header" style={[styles.heading, { color: palette.ink }]}>Recent activity</Text>
-      {purchases.map((purchase) => (
-        <View key={purchase.merchant} accessible accessibilityLabel={`${purchase.merchant}, ${purchase.date}, ${purchase.amount}`} style={[styles.transaction, { borderTopColor: palette.line }]}>
-          <View style={[styles.merchantIcon, { backgroundColor: palette.muted }]}>
-            <Ionicons accessible={false} name={purchase.icon} size={21} color={palette.ink} />
+      {entries.map(entry => {
+        const amount = (entry.cents < 0 ? '−' : '+') + money(Math.abs(entry.cents));
+        const when = new Date(entry.date);
+        const date = when.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' });
+        return <Pressable key={entry.id} accessibilityRole="button" accessibilityLabel={`${entry.title}, ${date}, ${amount}, details`}
+          onPress={() => router.push({ pathname: '/activity', params: { id: entry.id, account } })}
+          style={({ pressed }) => [styles.transaction, { borderTopColor: palette.line, opacity: pressed ? 0.65 : 1 }]}>
+          <View style={[styles.merchantIcon, { backgroundColor: entry.cents > 0 ? palette.activeWash : palette.muted }]}>
+            <Ionicons name={entry.kind === 'transfer' ? 'swap-horizontal-outline' : entry.cents > 0 ? 'arrow-down-outline' : entry.id === 'cafe' ? 'cafe-outline' : entry.id === 'books' ? 'book-outline' : 'storefront-outline'} size={20} color={palette.ink} />
           </View>
           <View style={[styles.transactionBody, compactRows && styles.stacked]}>
-            <View style={styles.transactionLabel}>
-              <Text style={[styles.merchant, { color: palette.ink }]}>{purchase.merchant}</Text>
-              <Text style={[styles.caption, { color: palette.secondary }]}>{purchase.date}</Text>
-            </View>
-            <Text style={[styles.amount, { color: palette.ink }]}>{purchase.amount}</Text>
+            <View style={styles.transactionLabel}><Text style={[styles.merchant, { color: palette.ink }]}>{entry.title}</Text><Text style={[styles.caption, { color: palette.secondary }]}>{date}</Text></View>
+            <Text style={[styles.amount, { color: entry.cents > 0 ? palette.active : palette.ink }]}>{amount}</Text>
           </View>
-        </View>
-      ))}
+        </Pressable>;
+      })}
     </Page>
   );
 }

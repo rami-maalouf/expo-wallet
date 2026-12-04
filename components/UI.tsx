@@ -12,6 +12,7 @@ export function Page({ children }: { children: ReactNode }) {
   return (
     <ScrollView
       style={{ backgroundColor: palette.paper }}
+      keyboardShouldPersistTaps="handled"
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={{ alignItems: 'center', paddingBottom: 32 + (Platform.OS === 'ios' ? 0 : insets.bottom) }}
     >
