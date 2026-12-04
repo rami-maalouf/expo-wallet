@@ -2,6 +2,9 @@ import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { useIssuer as IssuerHook } from "../lib/issuer";
 
+const reportError = mock(() => {});
+mock.module("expo-observe", () => ({ Observe: { reportError, logEvent: () => {} } }));
+
 const records = new Map<string, string>();
 let unavailable = false;
 mock.module("expo-sqlite/kv-store", () => ({
@@ -30,6 +33,7 @@ function Observer() {
 beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   records.clear();
+  reportError.mockClear();
   unavailable = false;
   await act(async () => { tree = create(<IssuerProvider><Observer /></IssuerProvider>); });
 });
@@ -60,4 +64,5 @@ test("reset cancels a pending freeze and rearms the rejected request", async () 
   await act(() => state.change(true));
   expect(state.frozen).toBe(false);
   expect(state.error).toContain("still enabled");
+  expect(reportError).toHaveBeenCalledTimes(1);
 });

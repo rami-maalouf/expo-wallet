@@ -1,5 +1,5 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { Stack, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LoadState, Page } from '../components/UI';
@@ -20,7 +20,7 @@ export default function Receipt() {
       setError(found ? null : 'This transaction could not be found.');
     } catch { setError('Your transaction could not be loaded.'); }
   }, [id, selected]);
-  useEffect(load, [load]);
+  useFocusEffect(load);
   return <Page>
     <Stack.Screen options={{ title: 'Transaction details', headerBackButtonDisplayMode: 'minimal' }} />
     {entry ? <View style={{ gap: 12 }}>

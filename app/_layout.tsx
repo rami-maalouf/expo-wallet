@@ -1,9 +1,8 @@
 import Constants from 'expo-constants';
 import { Observe, ObserveRoot } from 'expo-observe';
 import { UpdateMonitor } from '../components/UpdateMonitor';
-import { Pressable, Text } from 'react-native';
 import { Stack, router } from 'expo-router';
-import { StatusBar, useColorScheme } from 'react-native';
+import { Pressable, StatusBar, Text, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { serif, usePalette } from '../components/theme';
 import { IssuerProvider } from '../lib/issuer';
