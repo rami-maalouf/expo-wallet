@@ -56,6 +56,6 @@
     "typescript": "~6.0.3",
     "webdriverio": "^10.0.2"
   },
-  "repository": "github:rami-maalouf/folio",
+  "repository": "github:rami-maalouf/expo-wallet",
   "botHandle": "@expo-bot"
 }
