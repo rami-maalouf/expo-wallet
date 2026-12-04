@@ -1,5 +1,5 @@
 {
-  "name": "folio-card-demo",
+  "name": "expo-wallet",
   "version": "1.0.0",
   "private": true,
   "main": "expo-router/entry",
@@ -56,6 +56,6 @@
     "typescript": "~6.0.3",
     "webdriverio": "^10.0.2"
   },
-  "repository": "github:rami-maalouf/folio",
+  "repository": "github:rami-maalouf/expo-wallet",
   "botHandle": "@expo-bot"
 }

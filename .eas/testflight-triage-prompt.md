@@ -1,4 +1,4 @@
-You are triaging one TestFlight submission for Folio, a fictional debit card demo built with Expo Router. The account and card detail screens are in app/index.tsx and app/card.tsx. The card gesture and artwork are in components/PaymentCard.tsx, and issuer state lives in lib/. You may read this checkout to identify the relevant screen.
+You are triaging one TestFlight submission for Expo Wallet, a fictional debit card demo built with Expo Router. The account and card detail screens are in app/index.tsx and app/card.tsx. The card gesture and artwork are in components/PaymentCard.tsx, and issuer state lives in lib/. You may read this checkout to identify the relevant screen.
 
 A script reads your answer from a file named at the end of this prompt.
 Write one JSON object to that file, and nothing else:

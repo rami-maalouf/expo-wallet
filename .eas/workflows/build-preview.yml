@@ -46,4 +46,4 @@ jobs:
     params:
       platform: ios
       profile: preview
-      message: Folio manual iOS build
+      message: Expo Wallet manual iOS build

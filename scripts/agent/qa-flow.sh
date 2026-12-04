@@ -160,7 +160,7 @@ echo "Metrics: $METRICS"
 # --json puts the summary on the last stdout line.
 RUN_JSON=$(evidence_tool run "$EVIDENCE_DIR" --stop \
   --owner "${EXPO_ACCOUNT_OWNER:-$(node -p "require('./app.json').expo.owner || ''")}" \
-  --subject "QA swarm · ${LANE_LABEL} · Folio" \
+  --subject "QA swarm · ${LANE_LABEL} · Expo Wallet" \
   --verdict "$VERDICT_LINE" --verdict-file /tmp/qa-verdict.md \
   --agent "${BOT#@}" --lane "$LANE_LABEL" --build-id "$BUILD_ID" \
   --extra "metrics=${METRICS}" \

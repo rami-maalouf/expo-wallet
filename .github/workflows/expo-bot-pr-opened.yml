@@ -14,7 +14,7 @@ jobs:
     name: Review and verify the new pull request
     runs-on: ubuntu-latest
     if: >-
-      vars.FOLIO_AGENT_WORKFLOWS_ENABLED == 'true' &&
+      vars.EXPO_WALLET_AGENT_WORKFLOWS_ENABLED == 'true' &&
       !github.event.pull_request.draft &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       !startsWith(github.head_ref, 'expo-bot/') &&

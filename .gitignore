@@ -17,3 +17,6 @@ credentials.json
 *.p8
 *.p12
 *.mobileprovision
+
+.observe/
+scripts/generator/out/

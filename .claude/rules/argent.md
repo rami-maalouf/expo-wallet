@@ -1,12 +1,12 @@
 ---
-description: choose the iOS device and Argent workflow for Folio
+description: choose the iOS device and Argent workflow for Expo Wallet
 paths:
   - 'app/**/*'
   - 'components/**/*'
   - '.eas/qa-flows/**/*'
 ---
 
-Adapted for Folio from Software Mansion's Argent project guidance. The vendored skills and license are in `.agents/`.
+Adapted for Expo Wallet from Software Mansion's Argent project guidance. The vendored skills and license are in `.agents/`.
 
 For a local iOS simulator session with Argent installed, use `argent-device-interact` to inspect the accessible element tree, derive gestures from current element frames, and check the state after each interaction. Choose a booted iOS simulator. Physical-device access requires an explicitly selected device. For a cloud job, use the simulator ID and device commands in the job's prompt.
 

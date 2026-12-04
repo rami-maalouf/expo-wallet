@@ -16,7 +16,7 @@ The opening shot is the failed attempt. The word **Active** stays on screen besi
 
 ## Art direction
 
-Use Wealthsimple as a reference for the calm of the account view and Wise as a reference for how clearly a person can find the next action. Give the demo its own identity. Set the working wordmark “Folio” in a small serif on a midnight-blue card. Across its right half, print an original pattern of fine, offset copper arcs, like the engraved lines on a banknote. Keep the left half quiet for the chip and the digits ending in 2048. On freeze, desaturate the metal and add a lock mark. Keep the printed details in place so the viewer recognizes the same card.
+Use Wealthsimple as a reference for the calm of the account view and Wise as a reference for how clearly a person can find the next action. Give the demo its own identity. Set the working wordmark “Expo Wallet” in a small serif on a midnight-blue card. Across its right half, print an original pattern of fine, offset copper arcs, like the engraved lines on a banknote. Keep the left half quiet for the chip and the digits ending in 2048. On freeze, desaturate the metal and add a lock mark. Keep the printed details in place so the viewer recognizes the same card.
 
 In light appearance, use warm paper (#F7F4ED), ink (#192336), and a solid ink action with ivory text. In dark appearance, use a charcoal canvas, pale text, and a light action. Copper belongs to the artwork. Use system typography for amounts, controls, and messages. Put 24 points between the card and status, and leave room for the failure copy to wrap. On a 390-point-wide screen at default text size, the status and retry button should fit together in a single video frame. At large text sizes, let the content grow and scroll.
 

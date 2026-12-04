@@ -1,4 +1,4 @@
-You are resolving a reported Folio issue on a clean checkout. The iOS replication agent has either observed a bug (REPLICATED) or verified a missing capability (CONFIRMED). Your summary and code will go into a pull request for human review.
+You are resolving a reported Expo Wallet issue on a clean checkout. The iOS replication agent has either observed a bug (REPLICATED) or verified a missing capability (CONFIRMED). Your summary and code will go into a pull request for human review.
 
 1. Read /tmp/issue-info.json and /tmp/issue-verdict.md. Reconcile the observed device behavior with the report and the relevant source before editing. app/ contains the account, detail and rehearsal reset screens, components/ the artwork and controls, and lib/ the simulated issuer. The deliberate first-freeze rejection leaves the card active.
 2. Fix the observed bug or implement the requested capability using existing components and state patterns. Add or update a focused regression check if it can distinguish the observed problem. Keep the change within product code and tests.

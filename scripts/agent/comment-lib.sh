@@ -310,7 +310,7 @@ cap_diff() {
   fi
 }
 
-# set-output <name> <value> -> an EAS Workflows step output on a worker; on
+# set-output <name> <value> -> an Expo Workflows step output on a worker; on
 # a laptop (where the command does not exist) a log line, so a lane can be
 # rehearsed locally and still show what it would have reported.
 if ! command -v set-output >/dev/null 2>&1; then

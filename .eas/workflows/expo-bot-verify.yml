@@ -184,6 +184,6 @@ jobs:
 
         > ${{ needs.verify.outputs.verdict_shown }}
 
-        - 📡 **Channel**: `${{ needs.verify.outputs.update_channel }}` — enter it under **Update channel** at `folio:///admin` on a compatible iOS release build ([update group](${{ needs.verify.outputs.update_url }}))
+        - **Channel**: `${{ needs.verify.outputs.update_channel }}` - enter it under **Update channel** at `expowallet:///admin` on a compatible iOS release build ([update group](${{ needs.verify.outputs.update_url }}))
         - 🖼️ **[Evidence site](${{ needs.verify.outputs.evidence_url }})**: screenshots from the simulator run
         - 💬 The code review and this verdict are comments on the PR.

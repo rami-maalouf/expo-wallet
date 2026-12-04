@@ -13,7 +13,7 @@ const baseline = committed.expo.extra?.criticalIndex ?? 0;
 const previous = readConfig().expo.extra.criticalIndex;
 const runtime = values['runtime-version'];
 if (!values.publish && !runtime) {
-  throw new Error('Pass --runtime-version from the target installation at folio:///admin.');
+  throw new Error('Pass --runtime-version from the target installation at expowallet:///admin.');
 }
 
 if (values.publish && previous !== baseline) saveIndex(baseline);

@@ -32,8 +32,8 @@ Driving the simulator - ONLY through the argent CLI, always with
 - Scroll/swipe: bash scripts/agent/argent.sh run gesture-swipe --udid <udid> --fromX 0.5 --fromY 0.7 --toX 0.5 --toY 0.3
   (swipe up, fromY > toY, to scroll content down)
 - Screenshot: bash scripts/agent/argent.sh run screenshot --udid <udid> --scale 1 --out evidence/1-home.png
-- Reset rehearsal when the flow calls for it: bash scripts/agent/argent.sh run open-url --udid <udid> --url folio:///rehearsal-reset
-  If iOS asks to open Folio, confirm Open. The route resets the simulated issuer and returns to Everyday spending.
+- Reset rehearsal when the flow calls for it: bash scripts/agent/argent.sh run open-url --udid <udid> --url expowallet:///rehearsal-reset
+  If iOS asks to open Expo Wallet, confirm Open. The route resets the simulated issuer and returns to Everyday spending.
 - Relaunch app: bash scripts/agent/argent.sh run restart-app --udid <udid> --bundleId <app-id>
   Never derive tap coordinates from a screenshot. Run describe first and
   compute the tap point from the element's frame. Frames go stale after the
@@ -69,7 +69,7 @@ Budget and command discipline (important):
   retry, write the verdict with what you have. You also have a hard 20-minute
   wall-clock limit - plan for one pass over your checks, no detours.
 
-Folio behavior:
+Expo Wallet behavior:
 
 - Open the card ending in 2048 from Everyday spending. The account row reports the issuer's confirmed Active or Frozen state. The detail screen has a separate interactive card face and card action button.
 - The first freeze after a rehearsal reset intentionally fails. Active, the rejection message and Try again are the expected result. A successful retry must change the state to Frozen, and a restart must retain it. Verify issuer state from the status and action, separately from the artwork.

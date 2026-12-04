@@ -1,12 +1,20 @@
+import Constants from 'expo-constants';
 import { Observe, ObserveRoot } from 'expo-observe';
 import { UpdateMonitor } from '../components/UpdateMonitor';
-import { Stack } from 'expo-router';
-import { StatusBar, useColorScheme } from 'react-native';
+import { Stack, router } from 'expo-router';
+import { Pressable, StatusBar, Text, useColorScheme } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { serif, usePalette } from '../components/theme';
 import { IssuerProvider } from '../lib/issuer';
 
-Observe.configure({ integrations: { 'expo-router': true } });
+Observe.configure({
+  environment: Constants.expoConfig?.extra?.observeEnvironment,
+  dispatchInDebug: Boolean(Constants.expoConfig?.extra?.eas?.observe?.endpointUrl),
+  networkTraces: { filter: { hosts: ['query1.finance.yahoo.com'] } },
+  errorSampleRate: 1,
+  integrations: { 'expo-router': true },
+});
+Observe.setGlobalAttributes({ project: 'demo project, simulated users' });
 
 function RootLayout() {
   const palette = usePalette();
@@ -22,7 +30,8 @@ function RootLayout() {
           contentStyle: { backgroundColor: palette.paper },
         }}>
           <Stack.Screen name="index" options={{
-            title: 'Folio',
+            title: 'Expo Wallet',
+            headerRight: () => <Pressable accessibilityRole="button" onPress={() => router.push('/markets')} style={{ padding: 8 }}><Text style={{ color: palette.ink }}>Markets</Text></Pressable>,
             headerTitleStyle: { fontFamily: serif, fontSize: 26, fontWeight: '400' },
           }} />
           <Stack.Screen name="card" options={{ title: 'Your card', headerBackButtonDisplayMode: 'minimal' }} />

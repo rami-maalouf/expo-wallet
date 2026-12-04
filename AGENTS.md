@@ -1,6 +1,6 @@
-# Folio
+# Expo Wallet
 
-Folio is a fictional debit card demo for reviewing native iOS changes with EAS Workflows. Use Bun and consult the [Expo SDK 58 documentation](https://docs.expo.dev/versions/v58.0.0/) for this project.
+Expo Wallet is a fictional debit card demo for reviewing native iOS changes with Expo Workflows. Use Bun and consult the [Expo SDK 58 documentation](https://docs.expo.dev/versions/v58.0.0/) for this project.
 
 - The home screen lives in `app/index.tsx`, card detail in `app/card.tsx`, and Skia card artwork in `components/PaymentCard.tsx`. The issuer in `lib/` persists the confirmed card state. After a rehearsal reset, the issuer deliberately rejects the first freeze. The card stays active until a retry succeeds.
 - Run `bun run typecheck`, `bun run lint`, and `bun test` before handing off a code change. Use an iOS simulator for on-device verification. Keep Android emulators, Metro Android sessions and Gradle daemons stopped.

@@ -52,7 +52,7 @@ jobs:
     params:
       platform: ios
       profile: production
-      message: Folio manual iOS build
+      message: Expo Wallet manual iOS build
 
   # Every new store binary goes straight to TestFlight, so testers on the
   # phone are always on native code that matches main. JS-only releases

@@ -60,7 +60,7 @@ async function api(method, path, body) {
       Authorization: `Bearer ${token}`,
       Accept: "application/vnd.github+json",
       "Content-Type": "application/json",
-      "User-Agent": "folio-eas-workflows",
+      "User-Agent": "expo-wallet-workflows",
     },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -124,7 +124,7 @@ switch (cmd) {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: "application/vnd.github.diff",
-          "User-Agent": "folio-eas-workflows",
+          "User-Agent": "expo-wallet-workflows",
         },
       },
     );
@@ -203,7 +203,7 @@ switch (cmd) {
         Authorization: `Bearer ${token}`,
         Accept: "application/vnd.github+json",
         "Content-Type": "application/json",
-        "User-Agent": "folio-eas-workflows",
+        "User-Agent": "expo-wallet-workflows",
       },
       body: JSON.stringify({ title, head, base, body }),
     });

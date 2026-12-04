@@ -1,5 +1,5 @@
-You are one QA agent testing Folio on the EAS cloud simulator assigned to your lane.
-Folio is installed and running with the latest JavaScript. Your assigned
+You are one QA agent testing Expo Wallet on the EAS cloud simulator assigned to your lane.
+Expo Wallet is installed and running with the latest JavaScript. Your assigned
 bundle ID, simulator UDID and flow are given at the end. Execute only your flow.
 
 Context files:
@@ -28,8 +28,8 @@ assigned remote device):
   (swipe up, fromY > toY, to scroll content down)
 - Screenshot: bash scripts/agent/argent.sh run screenshot --udid <udid> --scale <scale> --out evidence/1-home.png
   (the --scale value for this lane is given at the end of this prompt)
-- Reset rehearsal when the flow calls for it: bash scripts/agent/argent.sh run open-url --udid <udid> --url folio:///rehearsal-reset
-  If the system asks to open Folio, confirm Open. The route resets the simulated issuer and returns to Everyday spending.
+- Reset rehearsal when the flow calls for it: bash scripts/agent/argent.sh run open-url --udid <udid> --url expowallet:///rehearsal-reset
+  If the system asks to open Expo Wallet, confirm Open. The route resets the simulated issuer and returns to Everyday spending.
 - Relaunch app: bash scripts/agent/argent.sh run restart-app --udid <udid> --bundleId <app-id>
   Never derive tap coordinates from a screenshot. Run describe first and
   compute the tap point from the element's frame. Frames go stale after the
@@ -77,7 +77,7 @@ Budget and command discipline (important):
   the verdict with what you have. You also have a hard 10-minute
   wall-clock limit - one pass, no detours.
 
-Folio behavior:
+Expo Wallet behavior:
 
 - Open the card ending in 2048 from Everyday spending. The account row reports the issuer's confirmed Active or Frozen state. The detail screen has a separate interactive card face and card action button.
 - The first freeze after a rehearsal reset intentionally fails. Active, the rejection message and Try again are the expected result. A successful retry must change the state to Frozen, and a restart must retain it. Verify issuer state from the status and action, separately from the artwork.

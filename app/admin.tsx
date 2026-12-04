@@ -45,7 +45,7 @@ export default function WorkflowSettings() {
       return;
     }
     Alert.alert(target ? `Use ${target}?` : 'Restore the build channel?',
-      'Folio checks for a compatible update and reloads if one is available.',
+      'Expo Wallet checks for a compatible update and reloads if one is available.',
       [{ text: 'Cancel', style: 'cancel' }, { text: 'Continue', onPress: () => { void switchChannel(target); } }]);
   }
 

@@ -6,7 +6,7 @@ type Storage = {
 
 type CardRecord = { frozen: boolean; freezeAttempts: number };
 
-const recordKey = "folio.issuer.v1";
+const recordKey = "expowallet.issuer.v1";
 
 export function createIssuer(storage: Storage) {
   function readRecord(): CardRecord {
@@ -26,11 +26,11 @@ export function createIssuer(storage: Storage) {
 
   return {
     read: () => readRecord().frozen,
-    change(desired: boolean) {
+    change(desired: boolean, rejectFirst = true) {
       const current = readRecord();
       if (desired === current.frozen) return { confirmed: true, frozen: desired };
 
-      const reject = desired && current.freezeAttempts === 0;
+      const reject = rejectFirst && desired && current.freezeAttempts === 0;
       const next: CardRecord = {
         frozen: reject ? current.frozen : desired,
         freezeAttempts: current.freezeAttempts + Number(desired),
