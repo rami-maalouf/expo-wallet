@@ -1,0 +1,70 @@
+name: Verify the proposed fix and approve release
+on:
+  workflow_dispatch:
+    inputs:
+      event_id:
+        type: string
+        required: true
+jobs:
+  candidate:
+    type: build
+    params:
+      platform: ios
+      profile: verification
+  verify:
+    needs: [candidate]
+    environment: production
+    env:
+      EVENT_ID: ${{ inputs.event_id }}
+      CANDIDATE_SHA: ${{ needs.candidate.outputs.git_commit_hash }}
+      BUILD_ID: ${{ needs.candidate.outputs.build_id }}
+    steps:
+      - uses: eas/checkout
+      - run: command -v gh >/dev/null || (sudo apt-get update && sudo apt-get install -y gh)
+      - uses: eas/install_node_modules
+      - run: bash scripts/agent/observe-check-revision.sh && bash scripts/agent/observe-verify.sh
+  approve:
+    name: Review the PR and evidence before releasing this revision
+    needs: [verify]
+    type: require-approval
+  revision:
+    needs: [approve, candidate]
+    environment: production
+    env:
+      EVENT_ID: ${{ inputs.event_id }}
+      CANDIDATE_SHA: ${{ needs.candidate.outputs.git_commit_hash }}
+    steps:
+      - uses: eas/checkout
+      - run: command -v gh >/dev/null || (sudo apt-get update && sudo apt-get install -y gh)
+      - run: bash scripts/agent/observe-check-revision.sh
+  fingerprint:
+    needs: [revision]
+    env:
+      APP_VARIANT: production
+    type: fingerprint
+    environment: production
+  compatible:
+    type: get-build
+    needs: [fingerprint]
+    params:
+      profile: production
+      platform: ios
+      distribution: store
+      simulator: false
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+  publish:
+    needs: [compatible]
+    if: ${{ needs.compatible.outputs.build_id }}
+    type: update
+    environment: production
+    params:
+      platform: ios
+      channel: production
+      message: Person-approved Observe fix
+  build:
+    needs: [compatible]
+    if: ${{ !needs.compatible.outputs.build_id }}
+    type: build
+    params:
+      platform: ios
+      profile: production

@@ -1,0 +1,1 @@
+Generate yesterday's Folio sessions in UTC. This is a demo project, simulated users. Set FOLIO_SEND_SIMULATED=1 and FOLIO_PROJECT_ID only after approving delivery to the demo project. The daily script requires no agent credentials.

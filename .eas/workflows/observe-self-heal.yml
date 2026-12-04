@@ -1,0 +1,32 @@
+name: Reproduce an Observe error and open a fix
+on:
+  observe:
+    new_error:
+      environments: [production]
+      platforms: [ios]
+jobs:
+  baseline:
+    type: build
+    params:
+      platform: ios
+      profile: verification
+  fix:
+    needs: [baseline]
+    environment: production
+    env:
+      EVENT_ID: ${{ observe.event.id }}
+      ERROR_GROUP: ${{ observe.event.fingerprint.value }}
+      BUILD_ID: ${{ needs.baseline.outputs.build_id }}
+      SOURCE_SHA: ${{ needs.baseline.outputs.git_commit_hash }}
+    steps:
+      - uses: eas/checkout
+      - run: command -v gh >/dev/null || (sudo apt-get update && sudo apt-get install -y gh)
+      - run: |
+          set -euo pipefail
+          export GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:?}}"
+          export GH_REPO="$(node scripts/agent/gh.mjs repo)"
+          gh repo clone "$GH_REPO" /tmp/observe-fix
+          cd /tmp/observe-fix
+          git checkout --detach "${SOURCE_SHA:?}"
+          bun install --frozen-lockfile
+          bash scripts/agent/observe-fix.sh
