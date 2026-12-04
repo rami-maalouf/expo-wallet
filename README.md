@@ -37,3 +37,16 @@ Open Markets from the account header. Search by ticker or company name, select a
 The demo requests Yahoo Finance chart and search data directly. While Markets is visible it refreshes prices every minute and displays the exchange-local observation timestamp. Feed availability and delays vary. A failed refresh retains the last successful series for that symbol and range during the app session.
 
 The Skia rendering and linked price/volume cursor were informed by [Margelo’s React Native Graph](https://github.com/margelo/react-native-graph) and [CoinJar’s WAGMI Charts](https://github.com/coinjar/react-native-wagmi-charts).
+
+## Rehearse an Expo Observe incident
+
+Folio is a demo project, simulated users. On a local iOS build, run `bun scripts/observe-collector.ts` beside the simulator. The local variant sends Expo Observe records to the loopback collector on port 4321. Open one of these links before each take. Each link resets the issuer and returns you to Accounts.
+
+| Open in Folio | What to do | What to watch |
+| --- | --- | --- |
+| `folio:///rehearsal-reset?fault=transfer` | Tap Transfer, enter 1, review and confirm. | Sending transfer spins for five seconds. Authorization times out before the ledger write. |
+| `folio:///rehearsal-reset?fault=card` | Open the debit card and tap Freeze card. | The issuer rejects the first request. Expo Observe records a handled error. The card stays active until you retry. |
+| `folio:///rehearsal-reset?fault=markets` | Open Markets. | The chart request uses an obsolete path. Look for the failed GET to Yahoo Finance and the retry action. |
+| `folio:///rehearsal-reset?fault=normal` | Repeat the transfer, freeze or refresh. | The transfer creates one receipt, the first freeze succeeds and Markets uses the current endpoint. |
+
+The selected scenario persists across launches. A bare rehearsal reset restores the original card take. Background and reopen Folio to flush a completed session. See [the workflow guide](WORKFLOWS.md#follow-a-production-error) for the release flow and how to adapt it.

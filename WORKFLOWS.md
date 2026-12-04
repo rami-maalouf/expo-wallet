@@ -34,3 +34,37 @@ The QA swarm runs the iOS freeze, persistence and card-motion scenarios by defau
 ## Upstream
 
 Adapted from [Jacob Hammerle’s Expo agentic workflow demo](https://github.com/jacobhammerle/todo-app/tree/bfddaf6fd671f8b3eacfe8491caa87e2bcbd8978). The [upstream license](licenses/jacobhammerle-todo-app.txt) applies to the imported material.
+
+## Follow a production error
+
+Folio uses the Expo project `@expo/observe-demo` (demo project, simulated users). The trigger supplies an event ID and fingerprint. The agent reads the stack and related occurrences with `eas observe:event` and `eas observe:errors --fingerprint`, both with `--json`.
+
+```mermaid
+flowchart TD
+  A[New production iOS error] --> B[Read event and reproduce on Expo Simulators]
+  B --> C[Open fix PR and dispatch its commit]
+  C --> D[Verify embedded candidate on a fresh simulator]
+  D --> E[Person reviews evidence and approves]
+  E --> F[Check PR revision and production fingerprint]
+  F -->|Matching store build| G[Expo Update]
+  F -->|New native runtime| H[Expo Build]
+```
+
+| Expo Workflows recipe | What it does |
+| --- | --- |
+| `observe-self-heal.yml` | Builds a baseline, reproduces a new production iOS error, and opens a fix PR with evidence. |
+| `observe-verify.yml` | Builds the exact candidate, repeats the failure on fresh Expo Simulators, and waits for approval. Checks the PR head and base again before selecting Expo Update or Expo Build. |
+| `observe-release-health.yml` | Compares median startup TTI for two production iOS versions over seven days. Each needs 30 events. A rise above 20% flags a regression. The job files a report. |
+| `observe-daily.yml` | Generates the previous UTC day's simulated sessions at 01:30 UTC. Set the preview variable `FOLIO_SEND_SIMULATED=1` to enable delivery. |
+
+### Set up the shared rehearsal
+
+Connect the private Folio repository to the existing Expo project. Install the workflows on the default branch before exercising Observe triggers. Use the credentials from “Connect your own project” above. Give the production jobs an Expo token with access to Expo Observe, Expo Simulators and workflow dispatch. Set `APP_VARIANT=production` for production updates. Confirm the store credentials and channel belong to Folio before approving a release. Expo Build creates a binary. App Store submission and merging the fix PR are separate actions.
+
+For the historical dashboard, select the **simulated** environment. From `scripts/generator`, run `bun src/backfill.ts` for a dry run. November 8, 2026 is the earliest accepted date. The default end is yesterday in UTC. Use `--from=YYYY-MM-DD --through=YYYY-MM-DD` for an explicit range. Build 11 introduces transfer timeouts and native card crashes. The Markets outage falls on November 23. Build 12 fixes the transfer and native regressions on November 27.
+
+After approving the dry run, set `FOLIO_PROJECT_ID` to the linked project UUID and add `--send`. Keep the local `out/` directory for completed-day checkpoints. Start daily delivery on the day after the backfill ends, accounting for the job generating yesterday. Each hosted run has a fresh checkout. Avoid replaying a date already delivered from another checkout. The production error trigger and health report use the **production** environment. Follow the transfer rehearsal in the app guide to generate the real event for the walkthrough.
+
+### Copy into your app
+
+Wrap your root in `ObserveRoot`, mark your first usable screen interactive and configure the environment and host filter. Report handled errors where your service knows the outcome. Copy the four workflow files, their prompts and the Observe scripts alongside the existing agent runner. Adapt the bundle ID, deep links, expected outcomes and fixable directories to your app. Set your repository and Expo project identity, simulator build profile and production channel. Keep the verification build on its embedded JavaScript and dispatch by full commit SHA. Use the generator only in a dedicated demo project.
