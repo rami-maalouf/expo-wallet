@@ -12,7 +12,7 @@ on:
 
 jobs:
   delete_update_branch:
-    name: 1. Delete EAS Update branch for deleted git branch
+    name: 1. Delete Expo Update branch for deleted git branch
     type: branch-delete
     params:
-      branch_name: folio-preview/${{ github.ref_name }}
+      branch_name: expo-wallet-preview/${{ github.ref_name }}

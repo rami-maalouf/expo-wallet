@@ -1,4 +1,4 @@
-name: Folio daily sessions (demo project, simulated users)
+name: Expo Wallet daily sessions (demo project, simulated users)
 on:
   schedule:
     - cron: '30 1 * * *'

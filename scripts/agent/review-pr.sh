@@ -32,7 +32,7 @@ node scripts/agent/gh.mjs get-pr-diff "$BASE_SHA" "$HEAD_SHA" > /tmp/pr.diff
 cap_diff /tmp/pr.diff
 
 PROMPT=$(cat <<'EOF'
-Review this pull request diff for Folio, an Expo React Native card app on iOS. The diff is in /tmp/pr.diff and
+Review this pull request diff for Expo Wallet, an Expo React Native card app on iOS. The diff is in /tmp/pr.diff and
 the PR title and body are in /tmp/pr-info.json. You may read the
 project source (current working directory) for context.
 

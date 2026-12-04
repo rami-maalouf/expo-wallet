@@ -48,7 +48,7 @@ Budget and command discipline (important):
   retry, write the verdict with what you have. You also have a hard 20-minute
   wall-clock limit - plan for one pass over your checks, no detours.
 
-Folio behavior:
+Expo Wallet behavior:
 
 - Open the card ending in 2048 from Everyday spending. The account row reports the issuer's confirmed Active or Frozen state. The detail screen has a separate interactive card face and card action button.
 - The first freeze after a rehearsal reset intentionally fails. Active, the rejection message and Try again are the expected result. A successful retry must change the state to Frozen, and a restart must retain it. Verify issuer state from the status and action, separately from the artwork.

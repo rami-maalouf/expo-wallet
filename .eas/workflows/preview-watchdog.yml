@@ -35,4 +35,4 @@ jobs:
             false) FLAG="" ;;
             *) echo "dry_run must be true or false"; exit 1 ;;
           esac
-          ./node_modules/.bin/eas-simulator-evidence sweep --name-suffix " · Folio · evidence-site preview" --older-than "$PREVIEW_MAX_AGE_MINUTES" $FLAG
+          ./node_modules/.bin/eas-simulator-evidence sweep --name-suffix " · Expo Wallet · evidence-site preview" --older-than "$PREVIEW_MAX_AGE_MINUTES" $FLAG

@@ -6,7 +6,7 @@ type Storage = {
 
 type CardRecord = { frozen: boolean; freezeAttempts: number };
 
-const recordKey = "folio.issuer.v1";
+const recordKey = "expowallet.issuer.v1";
 
 export function createIssuer(storage: Storage) {
   function readRecord(): CardRecord {

@@ -1,11 +1,13 @@
-// builds OTLP JSON payloads in the same shape expo-observe sends, and posts them to EAS Observe.
+// builds OTLP JSON payloads in the same shape expo-observe sends, and posts them to Expo Observe.
 // shapes come from expo-observe 58.0.19 (OpenTelemetry.kt / OpenTelemetry.swift) and
 // expo/universe server/www/src/middleware/easObserveRoutes.ts.
 
 import { createHash } from "node:crypto";
 
-export const PROJECT_ID = process.env.FOLIO_PROJECT_ID;
-if (process.argv.includes("--send") && PROJECT_ID !== "8ce25bc8-8269-4b95-aaaf-698058dda8fa") throw new Error("sending requires the Folio demo project id");
+import appConfig from "../../../app.json";
+
+export const PROJECT_ID = process.env.EXPO_WALLET_PROJECT_ID;
+if (process.argv.includes("--send") && PROJECT_ID !== appConfig.expo.extra.eas.projectId) throw new Error("sending requires the Expo Wallet demo project id");
 const BASE = `https://o.expo.dev/${PROJECT_ID}`;
 
 type AnyValue =
@@ -43,7 +45,7 @@ export type Release = {
   channel?: string;
 };
 
-export const APP = { name: "Folio", identifier: "dev.expo.demos.folio", sdk: "58.0.0", rn: "0.88.1", client: "58.0.19" };
+export const APP = { name: appConfig.expo.name, identifier: appConfig.expo.ios.bundleIdentifier, sdk: "58.0.0", rn: "0.88.1", client: "58.0.19" };
 
 export function resource(i: Install, r: Release): { attributes: Attr[] } {
   return {

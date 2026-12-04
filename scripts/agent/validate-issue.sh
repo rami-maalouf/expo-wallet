@@ -129,7 +129,7 @@ echo "========================================="
 # address.
 RUN_JSON=$(evidence_tool run "$EVIDENCE_DIR" --stop \
   --owner "${EXPO_ACCOUNT_OWNER:-$(node -p "require('./app.json').expo.owner || ''")}" \
-  --subject "Issue #${ISSUE_NUMBER} · Folio" \
+  --subject "Issue #${ISSUE_NUMBER} · Expo Wallet" \
   --verdict "$VERDICT_LINE" --verdict-file /tmp/issue-verdict.md \
   --agent "${BOT#@}" --lane "Issue #${ISSUE_NUMBER}" --build-id "$BUILD_ID" \
   --deploy-alias "issue-${ISSUE_NUMBER}-evidence" --json)

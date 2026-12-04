@@ -30,7 +30,7 @@ function RootLayout() {
           contentStyle: { backgroundColor: palette.paper },
         }}>
           <Stack.Screen name="index" options={{
-            title: 'Folio',
+            title: 'Expo Wallet',
             headerRight: () => <Pressable accessibilityRole="button" onPress={() => router.push('/markets')} style={{ padding: 8 }}><Text style={{ color: palette.ink }}>Markets</Text></Pressable>,
             headerTitleStyle: { fontFamily: serif, fontSize: 26, fontWeight: '400' },
           }} />

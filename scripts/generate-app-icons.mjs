@@ -1,4 +1,4 @@
-// render the development ribbons on top of folio's production artwork.
+// render the development ribbons on top of expo wallet's production artwork.
 import sharp from 'sharp';
 import { fileURLToPath } from 'node:url';
 

@@ -1,4 +1,5 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
+import appConfig from './app.json';
 
 export default ({ config }: ConfigContext): ExpoConfig => {
   const projectId = process.env.EAS_PROJECT_ID || config.extra?.eas?.projectId;
@@ -7,8 +8,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...config,
-    name: config.name || 'Folio',
-    slug: config.slug || 'folio-card-demo',
+    name: config.name || appConfig.expo.name,
+    slug: config.slug || appConfig.expo.slug,
     owner,
     icon: variant === 'local' ? './assets/icon-local.png'
       : variant === 'develop' ? './assets/icon-develop.png' : config.icon,

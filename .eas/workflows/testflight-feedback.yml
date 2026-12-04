@@ -46,4 +46,4 @@ jobs:
 
         - 🐙 **[GitHub issue](${{ needs.intake.outputs.issue_url }})**: the tester's comment, screenshots, and the agent triage
         - 🤖 **[expo-bot run](${{ needs.intake.outputs.run_url }})**: replicating on an Expo Simulator, then opening and verifying a PR
-        - 📡 **Channel**: the fix PR gets its own `pr-<number>-<sha>` update channel; enter it under **Update channel** at `folio:///admin` on a compatible iOS release build
+        - **Channel**: the fix PR gets its own `pr-<number>-<sha>` update channel; enter it under **Update channel** at `expowallet:///admin` on a compatible iOS release build

@@ -1,4 +1,4 @@
-// folio demo project, simulated users. each utc day can be reproduced independently.
+// expo wallet demo project, simulated users. each utc day can be reproduced independently.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { DEVICES, firstDay, releases } from './model';
@@ -35,7 +35,7 @@ if (
 }
 const id = (value: string) =>
   createHash('sha256')
-    .update('folio:' + value)
+    .update('expowallet:' + value)
     .digest('hex');
 const uuid = (value: string) => {
   const h = id(value);
@@ -124,7 +124,7 @@ for (let day = Date.parse(start); day <= Date.parse(end); day += dayMs) {
             'exception.type': 'SIGABRT',
             'exception.message': 'Card renderer aborted',
             'exception.stacktrace':
-              'Folio CardRenderer.draw\nUIKitCore UIView.drawRect',
+              'Expo Wallet CardRenderer.draw\nUIKitCore UIView.drawRect',
             'expo.error.source': 'nativeCrash',
             'expo.error.is_fatal': true,
             'expo.crash.signal': 'SIGABRT',

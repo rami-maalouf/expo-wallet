@@ -24,7 +24,7 @@ jobs:
     # others never start a job; a trusted comment that is not for the bot
     # ends after the parse step, in seconds.
     if: >-
-      vars.FOLIO_AGENT_WORKFLOWS_ENABLED == 'true' &&
+      vars.EXPO_WALLET_AGENT_WORKFLOWS_ENABLED == 'true' &&
       contains(github.event.comment.body, '@') &&
       contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
     env:

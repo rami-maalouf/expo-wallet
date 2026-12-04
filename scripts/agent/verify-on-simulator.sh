@@ -73,9 +73,9 @@ argent_device
 # A preview build can load an OTA update during launch or an in-flow relaunch.
 # Confirm the embedded bundle on the device before and after the behavior checks.
 require_embedded_launch() {
-  bash scripts/agent/argent.sh run open-url --udid "$UDID" --url folio:///admin
+  bash scripts/agent/argent.sh run open-url --udid "$UDID" --url expowallet:///admin
   wait_for_home "Embedded bundle"
-  bash scripts/agent/argent.sh run open-url --udid "$UDID" --url folio:///
+  bash scripts/agent/argent.sh run open-url --udid "$UDID" --url expowallet:///
   wait_for_home "Everyday spending"
 }
 require_embedded_launch
@@ -118,7 +118,7 @@ echo "========================================="
 # stable alias address.
 RUN_JSON=$(evidence_tool run "$EVIDENCE_DIR" --stop \
   --owner "${EXPO_ACCOUNT_OWNER:-$(node -p "require('./app.json').expo.owner || ''")}" \
-  --subject "PR #${PR_NUMBER} at ${HEAD_SHA} · Folio" \
+  --subject "PR #${PR_NUMBER} at ${HEAD_SHA} · Expo Wallet" \
   --verdict "$VERDICT_LINE" --verdict-file /tmp/verify-verdict.md \
   --agent "${BOT#@}" --lane "PR #${PR_NUMBER}" --build-id "$BUILD_ID" \
   --deploy-alias "pr-${PR_NUMBER}-${HEAD_SHA}-evidence" --json)
@@ -135,7 +135,7 @@ if [[ -n "$EXPO_ACCOUNT" && "${UPDATE_GROUP_ID:-}" =~ ^[0-9a-fA-F-]{20,}$ ]]; th
   UPDATE_URL="https://expo.dev/accounts/${EXPO_ACCOUNT}/projects/${EXPO_SLUG}/updates/${UPDATE_GROUP_ID}"
 fi
 echo "Verified channel: $UPDATE_CHANNEL ${UPDATE_URL:+($UPDATE_URL)}"
-CHANNEL_LINE="- 📡 **Channel** — \`${UPDATE_CHANNEL}\`: enter it under **Update channel** at \`folio:///admin\` on a compatible iOS release build"
+CHANNEL_LINE="- **Channel** - \`${UPDATE_CHANNEL}\`: enter it under **Update channel** at \`expowallet:///admin\` on a compatible iOS release build"
 if [ -n "$UPDATE_URL" ]; then
   CHANNEL_LINE="${CHANNEL_LINE} ([update](${UPDATE_URL}))"
 fi

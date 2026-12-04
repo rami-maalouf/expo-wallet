@@ -112,7 +112,7 @@ else
 fi
 
 if [ "${AUTO_VERIFY:-true}" != "false" ]; then
-  NEXT_LINE="**Posted below as they complete:** code review · agent verification on a second cloud simulator · this PR's own \`pr-<number>-<sha>\` update channel to enter under **Update channel** at \`folio:///admin\` on a compatible iOS release build."
+  NEXT_LINE="**Posted below as they complete:** code review · agent verification on a second cloud simulator · this PR's own \`pr-<number>-<sha>\` update channel to enter under **Update channel** at \`expowallet:///admin\` on a compatible iOS release build."
 else
   NEXT_LINE="**Not verified yet:** comment \`${BOT}\` on this PR for a code review and a cloud-simulator check."
 fi

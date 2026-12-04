@@ -1,4 +1,4 @@
-// device mix for folio: demo project, simulated users.
+// device mix for expo wallet: demo project, simulated users.
 export type Device = {
   platform: "ios" | "android";
   osName: "iOS" | "iPadOS" | "Android";

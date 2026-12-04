@@ -7,11 +7,11 @@ export function setScenario(value: unknown) {
     value === 'transfer' || value === 'markets' || value === 'normal'
       ? value
       : 'card';
-  Storage.setItemSync('folio.rehearsal', scenario);
+  Storage.setItemSync('expowallet.rehearsal', scenario);
 }
 
 export function scenario(): Scenario {
-  return (Storage.getItemSync('folio.rehearsal') ?? 'card') as Scenario;
+  return (Storage.getItemSync('expowallet.rehearsal') ?? 'card') as Scenario;
 }
 
 export async function authorizeTransfer() {

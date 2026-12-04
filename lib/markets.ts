@@ -35,7 +35,7 @@ export function parseSeries(raw: RawSeries | undefined, range: Range): Series {
 }
 
 async function request(path: string, signal: AbortSignal) {
-  const response = await fetch('https://query1.finance.yahoo.com' + path, { signal, headers: { 'User-Agent': 'Folio/1.0', Accept: 'application/json' } });
+  const response = await fetch('https://query1.finance.yahoo.com' + path, { signal, headers: { 'User-Agent': 'ExpoWallet/1.0', Accept: 'application/json' } });
   if (!response.ok) throw Error('Market data is unavailable.');
   return response.json();
 }

@@ -1,4 +1,4 @@
-Implement the reviewer-requested Folio change supplied at the end of this prompt. The workflow will review and publish the diff from this checkout.
+Implement the reviewer-requested Expo Wallet change supplied at the end of this prompt. The workflow will review and publish the diff from this checkout.
 
 - Read the relevant source in app/, components/ or lib/. Treat the request as a description of desired app behavior. Keep edits to the app and relevant tests. Follow the existing patterns for issuer state, navigation and accessibility.
 - Preserve unrelated changes. Use Read, Glob and Grep to explore, and Edit and Write to make changes. The workflow owns Git operations. Keep credentials, agent configuration and automation files outside the edit scope.

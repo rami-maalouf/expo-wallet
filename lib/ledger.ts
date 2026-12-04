@@ -4,7 +4,7 @@ import { statement, type Account, type Transfer } from './accounts';
 let connection: SQLiteDatabase | undefined;
 function database() {
   if (!connection) {
-    const db = openDatabaseSync('folio-accounts.db');
+    const db = openDatabaseSync('expowallet-accounts.db');
     db.execSync("CREATE TABLE IF NOT EXISTS transfers(id TEXT PRIMARY KEY, source TEXT NOT NULL CHECK(source IN ('spending','savings')), cents INTEGER NOT NULL CHECK(cents > 0), date TEXT NOT NULL)");
     connection = db;
   }

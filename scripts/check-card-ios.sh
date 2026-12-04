@@ -3,12 +3,12 @@ set -euo pipefail
 
 # use the device-bound launcher for the simulator selected by the caller.
 driver="${1:?pass the path to an iOS agent-device launcher}"
-app=dev.expo.demos.folio
+app=dev.expo.demos.wallet
 "$driver" open "$app"
-"$driver" open "$app" folio:///rehearsal-reset
+"$driver" open "$app" expowallet:///rehearsal-reset
 # ios may ask for confirmation on the first custom-scheme link.
 if ! "$driver" wait 'id="open-card"' 2000; then
-  "$driver" wait 'label="Open in “Folio”?"' 8000
+  "$driver" wait 'label="Open in “Expo Wallet”?"' 8000
   "$driver" alert accept
   "$driver" wait 'id="open-card"' 15000
 fi
@@ -21,7 +21,7 @@ fi
 "$driver" wait text 'New purchases are paused.' 8000
 "$driver" wait 'label="Frozen"' 8000
 "$driver" open "$app" --relaunch
-"$driver" wait 'label="Folio debit card ending in 2048, Frozen"' 15000
+"$driver" wait 'label="Expo Wallet debit card ending in 2048, Frozen"' 15000
 "$driver" press 'id="open-card"'
 "$driver" wait text 'New purchases are paused.' 8000
 "$driver" press 'id="card-action"'

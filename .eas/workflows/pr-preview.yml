@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   checks:
-    name: 1. Run Folio checks
+    name: 1. Run Expo Wallet checks
     environment: development
     steps:
       - uses: eas/checkout
@@ -43,7 +43,7 @@ jobs:
     needs: [checks]
     params:
       platform: ios
-      branch: folio-preview/${{ github.event.pull_request.head.ref }}
+      branch: expo-wallet-preview/${{ github.event.pull_request.head.ref }}
 
   comment:
     name: 3. Post QR code on the PR

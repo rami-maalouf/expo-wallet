@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "folio-card-demo",
+      "name": "expo-wallet",
       "dependencies": {
         "@expo/vector-icons": "^15.0.2",
         "@shopify/react-native-skia": "2.14.0",

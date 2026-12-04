@@ -23,7 +23,7 @@ test("a reviewer can request iOS verification without asking the bot to change c
 });
 
 test("a second push supersedes the first verdict and preserves the original comparison", () => {
-  const repo = "fixture/folio";
+  const repo = "fixture/expowallet";
   function github(current: string, ...args: string[]) {
     const pr = {
       state: "open",

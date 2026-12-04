@@ -55,7 +55,7 @@ export default function Account() {
         <Pressable
           accessible
           accessibilityRole="button"
-          accessibilityLabel={`Folio debit card ending in 2048, ${status}`}
+          accessibilityLabel={`Expo Wallet debit card ending in 2048, ${status}`}
           accessibilityHint="Opens your card and its controls"
           testID="open-card"
           onPress={() => router.push('/card')}
@@ -66,7 +66,7 @@ export default function Account() {
             <PaymentCard frozen={issuer.frozen} interactive={false} />
           </View>
           <View style={styles.cardFooter}>
-            <Text style={[styles.cardName, { color: palette.ink }]}>Folio debit</Text>
+            <Text style={[styles.cardName, { color: palette.ink }]}>Expo Wallet debit</Text>
             <View style={styles.inline}>
               <Ionicons accessible={false} name={issuer.frozen ? 'lock-closed-outline' : 'checkmark-circle-outline'}
                 size={16} color={palette.secondary} />

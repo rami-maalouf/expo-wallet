@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Folio",
+    "name": "Expo Wallet",
     "slug": "observe-demo",
     "version": "1.0.0",
-    "scheme": "folio",
+    "scheme": "expowallet",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "plugins": [
@@ -11,10 +11,10 @@
       "expo-sqlite"
     ],
     "ios": {
-      "bundleIdentifier": "dev.expo.demos.folio"
+      "bundleIdentifier": "dev.expo.demos.wallet"
     },
     "android": {
-      "package": "dev.expo.demos.folio"
+      "package": "dev.expo.demos.wallet"
     },
     "icon": "./assets/icon.png",
     "extra": {
