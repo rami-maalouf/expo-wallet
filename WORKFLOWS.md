@@ -63,7 +63,7 @@ Connect the private Folio repository to the existing Expo project. Install the w
 
 For the historical dashboard, select the **simulated** environment. From `scripts/generator`, run `bun src/backfill.ts` for a dry run. November 8, 2026 is the earliest accepted date. The default end is yesterday in UTC. Use `--from=YYYY-MM-DD --through=YYYY-MM-DD` for an explicit range. Build 11 introduces transfer timeouts and native card crashes. The Markets outage falls on November 23. Build 12 fixes the transfer and native regressions on November 27.
 
-After approving the dry run, set `FOLIO_PROJECT_ID` to the linked project UUID and add `--send`. Keep the local `out/` directory for completed-day checkpoints. Start daily delivery on the day after the backfill ends, accounting for the job generating yesterday. Each hosted run has a fresh checkout. Avoid replaying a date already delivered from another checkout. The production error trigger and health report use the **production** environment. Follow the transfer rehearsal in the app guide to generate the real event for the walkthrough.
+After approving the dry run, set `FOLIO_PROJECT_ID` to the linked project UUID and add `--send`. Keep the local `out/` directory for acknowledged request and completed-day checkpoints. Start daily delivery on the day after the backfill ends, accounting for the job generating yesterday. Each hosted run has a fresh checkout. Avoid replaying a date already delivered from another checkout. The production error trigger and health report use the **production** environment. Follow the transfer rehearsal in the app guide to generate the real event for the walkthrough.
 
 ### Copy into your app
 

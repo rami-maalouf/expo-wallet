@@ -3,7 +3,10 @@ import Storage from 'expo-sqlite/kv-store';
 export type Scenario = 'normal' | 'transfer' | 'markets' | 'card';
 
 export function setScenario(value: unknown) {
-  const scenario: Scenario = value === 'transfer' || value === 'markets' || value === 'normal' ? value : 'card';
+  const scenario: Scenario =
+    value === 'transfer' || value === 'markets' || value === 'normal'
+      ? value
+      : 'card';
   Storage.setItemSync('folio.rehearsal', scenario);
 }
 
@@ -14,6 +17,8 @@ export function scenario(): Scenario {
 export async function authorizeTransfer() {
   const latency = scenario() === 'transfer' ? 5200 : 120;
   const timeout = 5000;
-  await new Promise(resolve => setTimeout(resolve, Math.min(latency, timeout)));
+  await new Promise((resolve) =>
+    setTimeout(resolve, Math.min(latency, timeout)),
+  );
   if (latency > timeout) throw new Error('Transfer authorization timed out');
 }

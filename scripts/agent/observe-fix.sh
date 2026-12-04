@@ -17,6 +17,7 @@ git add -- app lib components
 if git diff --cached --quiet; then echo 'agent produced no source change'; exit 1; fi
 bun run typecheck
 bun run lint
+bun test
 git -c user.name=expo-bot -c user.email=expo-bot@users.noreply.github.com commit -m "fix: resolve observed folio error"
 git push origin "HEAD:refs/heads/$branch"
 gh pr create --repo "$GH_REPO" --base main --head "$branch" --title "Fix observed production error $EVENT_ID" --body-file .observe/evidence.md
