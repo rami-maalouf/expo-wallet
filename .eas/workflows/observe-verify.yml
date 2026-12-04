@@ -16,6 +16,7 @@ jobs:
     environment: production
     env:
       EVENT_ID: ${{ inputs.event_id }}
+      RUN_ID: ${{ workflow.id }}
       CANDIDATE_SHA: ${{ needs.candidate.outputs.git_commit_hash }}
       BUILD_ID: ${{ needs.candidate.outputs.build_id }}
     steps:
@@ -32,6 +33,7 @@ jobs:
     environment: production
     env:
       EVENT_ID: ${{ inputs.event_id }}
+      RUN_ID: ${{ workflow.id }}
       CANDIDATE_SHA: ${{ needs.candidate.outputs.git_commit_hash }}
     steps:
       - uses: eas/checkout

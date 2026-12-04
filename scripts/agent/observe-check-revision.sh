@@ -3,6 +3,9 @@ set -euo pipefail
 export GH_REPO="${GH_REPO:-$(node scripts/agent/gh.mjs repo)}"
 export GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:?}}"
 [[ "${EVENT_ID:?}" =~ ^[0-9a-fA-F-]{36}$ && "${CANDIDATE_SHA:?}" =~ ^[a-f0-9]{40}$ ]]
+eas workflow:view "${RUN_ID:?}" --json --non-interactive | jq -e --arg sha "$CANDIDATE_SHA" '
+  .requestedGitRef == $sha and (.gitCommitHash == null or .gitCommitHash == $sha)
+' >/dev/null
 branch="observe/fix-$EVENT_ID"
 pr=$(gh pr view "$branch" --repo "${GH_REPO:?}" --json state,headRefOid,baseRefName)
 jq -e --arg sha "$CANDIDATE_SHA" '.state == "OPEN" and .headRefOid == $sha and .baseRefName == "main"' <<<"$pr" >/dev/null
