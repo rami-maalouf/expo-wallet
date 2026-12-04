@@ -15,7 +15,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     runtimeVersion: { policy: 'fingerprint' },
     extra: {
       ...config.extra,
-      ...(projectId && { eas: { ...config.extra?.eas, projectId } }),
+      observeEnvironment: variant === 'local' || variant === 'develop' ? 'development' : variant === 'verification' ? 'preview' : variant,
+      ...(projectId && { eas: { ...config.extra?.eas, projectId, ...(variant === 'local' && { observe: { endpointUrl: 'http://127.0.0.1:4321' } }) } }),
     },
     updates: {
       ...config.updates,

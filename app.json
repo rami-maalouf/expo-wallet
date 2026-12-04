@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Folio",
-    "slug": "folio-card-demo",
+    "slug": "observe-demo",
     "version": "1.0.0",
     "scheme": "folio",
     "orientation": "portrait",
@@ -18,7 +18,11 @@
     },
     "icon": "./assets/icon.png",
     "extra": {
-      "criticalIndex": 0
-    }
+      "criticalIndex": 0,
+      "eas": {
+        "projectId": "8ce25bc8-8269-4b95-aaaf-698058dda8fa"
+      }
+    },
+    "owner": "expo"
   }
 }

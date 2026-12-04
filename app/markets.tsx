@@ -1,3 +1,5 @@
+import { Observe } from 'expo-observe';
+import { scenario } from '../lib/rehearsal';
 import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, AppState, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -18,6 +20,7 @@ function Quote({ security, range }: { security: Security; range: Range }) {
   const [selection, select] = useState<number | null>(null);
   useFocusEffect(useCallback(() => {
     let active = true;
+    Observe.logEvent('markets.viewed');
     let pending: AbortController | undefined;
     async function refresh() {
       if (pending || AppState.currentState === 'background') return;
@@ -25,7 +28,7 @@ function Quote({ security, range }: { security: Security; range: Range }) {
       pending = controller;
       const timeout = setTimeout(() => controller.abort(), 12000);
       try {
-        const next = await fetchSeries(security.symbol, range, controller.signal);
+        const next = await fetchSeries(security.symbol, range, controller.signal, scenario() === 'markets');
         if (active) {
           if (recent.size >= 36 && !recent.has(key)) recent.delete(recent.keys().next().value!);
           recent.set(key, next); setSeries(next); fail(false);

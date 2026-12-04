@@ -1,7 +1,6 @@
-import { useEffect } from 'react';
 import { useObserve } from 'expo-observe';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import PaymentCard from '../components/PaymentCard';
@@ -19,7 +18,6 @@ export default function Account() {
   const router = useRouter();
   const issuer = useIssuer();
   const { markInteractive } = useObserve();
-  useEffect(() => { if (issuer.ready) markInteractive(); }, [issuer.ready, markInteractive]);
   const { width, fontScale } = useWindowDimensions();
   const status = issuer.frozen ? 'Frozen' : 'Active';
   const compactRows = width / fontScale < 285;
@@ -33,6 +31,8 @@ export default function Account() {
     catch { setTransfers(null); setLoadError('Your accounts could not be loaded.'); }
   }, []);
   useFocusEffect(reload);
+  const ready = issuer.ready && transfers !== null;
+  useEffect(() => { if (ready) markInteractive(); }, [ready, markInteractive]);
   if (!transfers) return <Page><LoadState error={loadError} retry={reload} /></Page>;
   const { balance, entries } = statement(account, transfers);
   return (

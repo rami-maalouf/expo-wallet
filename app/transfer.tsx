@@ -6,7 +6,16 @@ import { usePalette } from '../components/theme';
 import { money, names, other, parseAmount, statement } from '../lib/accounts';
 import { postTransfer, readTransfers } from '../lib/ledger';
 
-export default function TransferScreen() {
+import { Observe, ObserveErrorBoundary } from 'expo-observe';
+import { authorizeTransfer } from '../lib/rehearsal';
+
+export default function TransferRoute() {
+  return <ObserveErrorBoundary fallback={({ resetError }) => <Page><LoadState error="Your transfer screen could not be loaded." retry={resetError} /></Page>}>
+    <TransferScreen />
+  </ObserveErrorBoundary>;
+}
+
+function TransferScreen() {
   const palette = usePalette();
   const router = useRouter();
   const source = useLocalSearchParams().source === 'savings' ? 'savings' : 'spending';
@@ -22,17 +31,31 @@ export default function TransferScreen() {
   }, [source]);
   useFocusEffect(reload);
   const cents = parseAmount(amount);
-  function submit() {
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  async function submit() {
     Keyboard.dismiss();
-    if (completed.current || balance === null) return;
+    if (pending.current || completed.current || balance === null) return;
     if (cents <= 0) { setError('Enter an amount greater than zero with up to two decimal places.'); return; }
     if (cents > balance) { setError('This amount exceeds your available balance.'); return; }
     if (!review) { setReview(true); setError(''); return; }
+    pending.current = true;
+    setBusy(true);
+    setError('');
     try {
+      Observe.logEvent('transfer.started');
+      await authorizeTransfer();
       postTransfer(id, source, cents);
       completed.current = true;
+      Observe.logEvent('transfer.completed');
       router.dismissTo('/');
-    } catch { setError('Transfer could not be completed. Check your balance and try again.'); }
+    } catch (cause) {
+      Observe.reportError(cause);
+      setError('Transfer could not be completed. Check your balance and try again.');
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   }
   return <Page>
     <Stack.Screen options={{ title: review ? 'Review transfer' : 'Transfer money', headerBackButtonDisplayMode: 'minimal' }} />
@@ -46,8 +69,8 @@ export default function TransferScreen() {
           <View key={label} style={{ gap: 3 }}><Text style={{ color: palette.secondary }}>{label}</Text><Text style={{ fontSize: 18, color: palette.ink, fontWeight: '500' }}>{value}</Text></View>)}
       </View>
       {error ? <Text accessibilityRole="alert" style={{ color: palette.error }}>{error}</Text> : null}
-      <Action label={review ? 'Confirm transfer' : 'Review transfer'} onPress={submit} id="transfer-submit" />
-      {review && <Text accessibilityRole="button" onPress={() => setReview(false)} style={{ color: palette.ink, alignSelf: 'center', padding: 10 }}>Edit amount</Text>}
+      <Action busy={busy} label={busy ? 'Sending transfer…' : review ? 'Confirm transfer' : 'Review transfer'} onPress={submit} id="transfer-submit" />
+      {review && !busy && <Text accessibilityRole="button" onPress={() => setReview(false)} style={{ color: palette.ink, alignSelf: 'center', padding: 10 }}>Edit amount</Text>}
     </View>}
   </Page>;
 }

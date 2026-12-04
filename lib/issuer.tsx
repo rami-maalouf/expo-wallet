@@ -1,3 +1,5 @@
+import { Observe } from 'expo-observe';
+import { scenario } from './rehearsal';
 import Storage from "expo-sqlite/kv-store";
 import {
   createContext,
@@ -70,7 +72,9 @@ export function IssuerProvider({ children }: PropsWithChildren) {
     try {
       await new Promise((resolve) => setTimeout(resolve, 720));
       if (operation !== generation.current) return;
-      const result = issuer.change(desired);
+      if (desired) Observe.logEvent('card.freeze_requested');
+      const result = issuer.change(desired, scenario() === 'card');
+      if (!result.confirmed) Observe.reportError(new Error('Issuer rejected card freeze'));
       setFrozen(result.frozen);
       if (!result.confirmed && feedback === feedbackId.current) {
         setRequestError("We couldn’t freeze your card. Purchases are still enabled.");
