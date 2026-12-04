@@ -86,7 +86,7 @@ export default function PaymentCard({ frozen, interactive = true }: Props) {
       testID={frozen && patina ? "card-webgpu-frost" : "card-metal"}
       accessible={interactive}
       accessibilityRole={interactive ? 'button' : undefined}
-      accessibilityLabel={`Folio debit card ending in 2048. ${frozen ? 'Frozen' : 'Active'}. ${back ? 'Back' : 'Front'} of card.`}
+      accessibilityLabel={`Expo Wallet debit card ending in 2048. ${frozen ? 'Frozen' : 'Active'}. ${back ? 'Back' : 'Front'} of card.`}
       accessibilityHint={interactive ? 'Double tap to turn the card over.' : undefined}
       accessibilityActions={interactive ? [{ name: 'activate', label: 'Turn card over' }] : undefined}
       onAccessibilityTap={interactive ? flip : undefined}
@@ -106,7 +106,7 @@ export default function PaymentCard({ frozen, interactive = true }: Props) {
         )}
         <Animated.View style={[styles.print, frontStyle]}>
           <View style={styles.topLine}>
-            <Text allowFontScaling={false} style={styles.brand}>Folio</Text>
+            <Text allowFontScaling={false} style={styles.brand}>Expo Wallet</Text>
             {frozen && <Canvas style={styles.lock}><Path path={lock} color="#EFF6F8" style="stroke" strokeWidth={1.4} /></Canvas>}
           </View>
           <Canvas style={styles.chip}>
@@ -129,7 +129,7 @@ export default function PaymentCard({ frozen, interactive = true }: Props) {
             <View style={styles.reversePrint}>
               <Text allowFontScaling={false} style={styles.micro}>CARDHOLDER</Text>
               <Text allowFontScaling={false} style={styles.holder}>A. Morgan</Text>
-              <Text allowFontScaling={false} style={styles.micro}>FOLIO   /   2048</Text>
+              <Text allowFontScaling={false} style={styles.micro}>EXPO WALLET   /   2048</Text>
             </View>
           </Animated.View>
         )}

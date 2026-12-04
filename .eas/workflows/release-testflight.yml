@@ -1,0 +1,59 @@
+name: Release to TestFlight
+
+on:
+  workflow_dispatch: {}
+
+concurrency:
+  group: ${{ workflow.filename }}-${{ github.ref }}
+  cancel_in_progress: false
+
+jobs:
+  approve:
+    type: require-approval
+    name: Approve the iOS TestFlight release
+
+  fingerprint:
+    needs: [approve]
+    name: 1. Fingerprint native code
+    type: fingerprint
+    environment: production
+    env:
+      APP_VARIANT: production
+
+  get_build:
+    name: 2. Find a store build with this fingerprint
+    type: get-build
+    needs: [fingerprint]
+    params:
+      platform: ios
+      profile: production
+      distribution: store
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build:
+    name: 3. Build iOS (store)
+    type: build
+    needs: [get_build]
+    if: ${{ !needs.get_build.outputs.build_id }}
+    params:
+      platform: ios
+      profile: production
+      message: TestFlight release
+
+  submit:
+    name: 4. Upload to TestFlight
+    type: submit
+    needs: [build]
+    params:
+      build_id: ${{ needs.build.outputs.build_id }}
+      profile: production
+
+  submit_existing:
+    name: 4. Submit matching iOS store build
+    type: submit
+    needs: [get_build]
+    if: ${{ needs.get_build.outputs.build_id }}
+    params:
+      build_id: ${{ needs.get_build.outputs.build_id }}
+      profile: production

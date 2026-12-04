@@ -1,5 +1,7 @@
+import { Observe } from 'expo-observe';
+import { scenario } from '../lib/rehearsal';
 import { Stack, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { MarketPlot } from '../components/MarketPlot';
@@ -14,10 +16,11 @@ function Quote({ security, range }: { security: Security; range: Range }) {
   const key = security.symbol + ':' + range;
   const [series, setSeries] = useState(() => recent.get(key));
   const [failed, fail] = useState(false);
-  const [attempt, retry] = useState(0);
+  const retry = useRef<() => void>(() => {});
   const [selection, select] = useState<number | null>(null);
   useFocusEffect(useCallback(() => {
     let active = true;
+    Observe.logEvent('markets.viewed');
     let pending: AbortController | undefined;
     async function refresh() {
       if (pending || AppState.currentState === 'background') return;
@@ -25,7 +28,7 @@ function Quote({ security, range }: { security: Security; range: Range }) {
       pending = controller;
       const timeout = setTimeout(() => controller.abort(), 12000);
       try {
-        const next = await fetchSeries(security.symbol, range, controller.signal);
+        const next = await fetchSeries(security.symbol, range, controller.signal, scenario() === 'markets');
         if (active) {
           if (recent.size >= 36 && !recent.has(key)) recent.delete(recent.keys().next().value!);
           recent.set(key, next); setSeries(next); fail(false);
@@ -33,12 +36,13 @@ function Quote({ security, range }: { security: Security; range: Range }) {
       } catch { if (active) fail(true); }
       finally { clearTimeout(timeout); pending = undefined; }
     }
+    retry.current = refresh;
     void refresh();
     const interval = setInterval(refresh, 60000);
     const subscription = AppState.addEventListener('change', state => { if (state === 'active') void refresh(); });
     return () => { active = false; clearInterval(interval); pending?.abort(); subscription.remove(); };
-  }, [key, range, security.symbol, attempt]));
-  const error = failed && <Pressable accessibilityRole="button" onPress={() => { fail(false); retry(n => n + 1); }} style={{ paddingVertical: 12 }}>
+  }, [key, range, security.symbol]));
+  const error = failed && <Pressable accessibilityRole="button" onPress={() => { fail(false); retry.current(); }} style={{ paddingVertical: 12 }}>
     <Text style={{ color: p.error }}>{series ? 'Refresh failed. Showing saved prices.' : 'Price history unavailable.'}  Retry</Text></Pressable>;
   if (!series) return <View style={{ height: 300, justifyContent: 'center' }}>{error || <ActivityIndicator accessibilityLabel="Loading history" color={p.ink} />}</View>;
   const { bars, currency, baseline } = series;

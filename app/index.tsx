@@ -1,5 +1,6 @@
+import { useObserve } from 'expo-observe';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import PaymentCard from '../components/PaymentCard';
@@ -16,6 +17,7 @@ export default function Account() {
   const palette = usePalette();
   const router = useRouter();
   const issuer = useIssuer();
+  const { markInteractive } = useObserve();
   const { width, fontScale } = useWindowDimensions();
   const status = issuer.frozen ? 'Frozen' : 'Active';
   const compactRows = width / fontScale < 285;
@@ -29,6 +31,8 @@ export default function Account() {
     catch { setTransfers(null); setLoadError('Your accounts could not be loaded.'); }
   }, []);
   useFocusEffect(reload);
+  const ready = issuer.ready && transfers !== null;
+  useEffect(() => { if (ready) markInteractive(); }, [ready, markInteractive]);
   if (!transfers) return <Page><LoadState error={loadError} retry={reload} /></Page>;
   const { balance, entries } = statement(account, transfers);
   return (
@@ -51,7 +55,7 @@ export default function Account() {
         <Pressable
           accessible
           accessibilityRole="button"
-          accessibilityLabel={`Folio debit card ending in 2048, ${status}`}
+          accessibilityLabel={`Expo Wallet debit card ending in 2048, ${status}`}
           accessibilityHint="Opens your card and its controls"
           testID="open-card"
           onPress={() => router.push('/card')}
@@ -62,7 +66,7 @@ export default function Account() {
             <PaymentCard frozen={issuer.frozen} interactive={false} />
           </View>
           <View style={styles.cardFooter}>
-            <Text style={[styles.cardName, { color: palette.ink }]}>Folio debit</Text>
+            <Text style={[styles.cardName, { color: palette.ink }]}>Expo Wallet debit</Text>
             <View style={styles.inline}>
               <Ionicons accessible={false} name={issuer.frozen ? 'lock-closed-outline' : 'checkmark-circle-outline'}
                 size={16} color={palette.secondary} />

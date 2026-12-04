@@ -1,0 +1,189 @@
+name: Expo bot PR verify
+
+# A new @expo-bot comment on the same PR replaces the run in progress.
+concurrency:
+  group: ${{ workflow.filename }}-pr-${{ inputs.pr_number }}
+  cancel_in_progress: true
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: The pull request number to review and verify
+        type: string
+        required: true
+      head_sha:
+        description: Full Git commit selected by the dispatcher's --ref
+        type: string
+        required: true
+      base_sha:
+        description: Full base commit of the reviewed diff
+        type: string
+        required: true
+      instruction:
+        description: Optional reviewer guidance (text after @expo-bot in the comment)
+        type: string
+        default: ""
+
+jobs:
+  source:
+    name: Confirm the workflow was dispatched from the reviewed commit
+    environment: preview
+    env:
+      HEAD_SHA: ${{ inputs.head_sha }}
+      RUN_ID: ${{ workflow.id }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - run: |
+          set -euo pipefail
+          . scripts/agent/comment-lib.sh
+          [[ "$HEAD_SHA" =~ ^[a-f0-9]{40}$ && "$RUN_ID" =~ ^[a-fA-F0-9-]{36}$ ]]
+          eas workflow:view "$RUN_ID" --json --non-interactive | jq -e --arg sha "$HEAD_SHA" '
+            .requestedGitRef == $sha and (.gitCommitHash == null or .gitCommitHash == $sha)
+          ' >/dev/null
+
+  review:
+    needs: [source]
+    name: 1. Review the PR diff
+    environment: production
+    env:
+      PR_NUMBER: ${{ inputs.pr_number }}
+      HEAD_SHA: ${{ inputs.head_sha }}
+      BASE_SHA: ${{ inputs.base_sha }}
+    steps:
+      - uses: eas/checkout
+      - uses: eas/install_node_modules
+      - name: Review the diff and post a comment
+        run: |
+          set -euo pipefail
+          # A numeric test catches every uninterpolated form.
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "pr_number input not interpolated; cannot continue."
+            exit 1
+          fi
+          bash scripts/agent/review-pr.sh
+
+  fingerprint:
+    needs: [source]
+    name: 2. Fingerprint native code
+    type: fingerprint
+    environment: preview
+    env:
+      APP_VARIANT: verification
+
+  get_build:
+    name: 3. Find matching simulator build
+    type: get-build
+    needs: [fingerprint]
+    params:
+      platform: ios
+      profile: verification
+      simulator: true
+      fingerprint_hash: ${{ needs.fingerprint.outputs.ios_fingerprint_hash }}
+      wait_for_in_progress: true
+
+  build:
+    name: 4. Build iOS simulator (native changed)
+    type: build
+    needs: [get_build]
+    if: ${{ !needs.get_build.outputs.build_id }}
+    params:
+      platform: ios
+      profile: verification
+      message: PR ${{ inputs.pr_number }} expo-bot verify
+
+  # A found binary carries the JS it was built with; repack swaps in the
+  # PR's JS. A fresh build (above) already has it, so no repack then.
+  repack:
+    name: 5. Repack with the PR's JS
+    type: repack
+    needs: [get_build]
+    if: ${{ needs.get_build.outputs.build_id }}
+    params:
+      build_id: ${{ needs.get_build.outputs.build_id }}
+      # Explicit profile: workflow:validate crashes when repack omits it.
+      profile: verification
+      message: PR ${{ inputs.pr_number }} expo-bot verify
+
+  # The human-facing copy: the same JS on a channel named after the PR.
+  # eas update creates the channel and branch on first publish.
+  publish_update:
+    name: 6. Publish PR JS to channel pr-N
+    type: update
+    environment: preview
+    env:
+      APP_VARIANT: preview
+    needs: [get_build]
+    params:
+      platform: ios
+      channel: pr-${{ inputs.pr_number }}-${{ inputs.head_sha }}
+      message: PR ${{ inputs.pr_number }} expo-bot verify
+
+  verify:
+    name: 7. Verify on an Expo Simulator
+    needs: [get_build, publish_update]
+    after: [build, repack]
+    environment: production
+    env:
+      BUILD_ID: ${{ after.build.outputs.build_id || after.repack.outputs.build_id }}
+      BUILD_STATUS: ${{ after.build.status }}
+      REPACK_STATUS: ${{ after.repack.status }}
+      PR_NUMBER: ${{ inputs.pr_number }}
+      HEAD_SHA: ${{ inputs.head_sha }}
+      BASE_SHA: ${{ inputs.base_sha }}
+      INSTRUCTION: ${{ inputs.instruction }}
+      # Where the PR's JS went (job 6), echoed back as the channel to surf to.
+      UPDATE_CHANNEL: pr-${{ inputs.pr_number }}-${{ inputs.head_sha }}
+      UPDATE_GROUP_ID: ${{ needs.publish_update.outputs.first_update_group_id }}
+    outputs:
+      evidence_url: ${{ steps.verify.outputs.evidence_url }}
+      verdict: ${{ steps.verify.outputs.verdict }}
+      verdict_shown: ${{ steps.verify.outputs.verdict_shown }}
+      update_channel: ${{ steps.verify.outputs.update_channel }}
+      update_url: ${{ steps.verify.outputs.update_url }}
+    steps:
+      - uses: eas/checkout
+      # app.config.ts imports from expo/config; eas-cli can't read the
+      # project config until node_modules exist.
+      - uses: eas/install_node_modules
+      - id: verify
+        name: Drive the app, collect evidence, comment
+        run: |
+          set -euo pipefail
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "pr_number input not interpolated; cannot continue."
+            exit 1
+          fi
+          bash scripts/agent/verify-on-simulator.sh
+
+  blocked:
+    name: 8. Verification failed
+    type: doc
+    # verify needs publish_update, so a failed publish skips verify; this
+    # note still lands then.
+    after: [verify, publish_update]
+    if: ${{ after.verify.status == 'failure' || after.publish_update.status == 'failure' }}
+    params:
+      md: |
+        # 🚫 Verification did not complete
+
+        The run failed before a clean verdict and evidence publish. A status
+        comment was posted on the PR; details are in the
+        "7. Verify on an Expo Simulator" job logs. If verify was skipped, the
+        "6. Publish PR JS to channel pr-N" job failed first and the PR got
+        no comment.
+
+  report:
+    name: 9. Verification report
+    type: doc
+    needs: [verify]
+    params:
+      md: |
+        # 🤖 Expo bot verification for PR #${{ inputs.pr_number }} at `${{ inputs.head_sha }}`
+
+        > ${{ needs.verify.outputs.verdict_shown }}
+
+        - **Channel**: `${{ needs.verify.outputs.update_channel }}` - enter it under **Update channel** at `expowallet:///admin` on a compatible iOS release build ([update group](${{ needs.verify.outputs.update_url }}))
+        - 🖼️ **[Evidence site](${{ needs.verify.outputs.evidence_url }})**: screenshots from the simulator run
+        - 💬 The code review and this verdict are comments on the PR.

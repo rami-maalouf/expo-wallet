@@ -1,9 +1,9 @@
 {
   "expo": {
-    "name": "Folio",
-    "slug": "folio-card-demo",
+    "name": "Expo Wallet",
+    "slug": "expo-wallet",
     "version": "1.0.0",
-    "scheme": "folio",
+    "scheme": "expowallet",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "plugins": [
@@ -11,11 +11,18 @@
       "expo-sqlite"
     ],
     "ios": {
-      "bundleIdentifier": "dev.expo.demos.folio"
+      "bundleIdentifier": "dev.expo.demos.wallet"
     },
     "android": {
-      "package": "dev.expo.demos.folio"
+      "package": "dev.expo.demos.wallet"
     },
-    "icon": "./assets/icon.png"
+    "icon": "./assets/icon.png",
+    "extra": {
+      "criticalIndex": 0,
+      "eas": {
+        "projectId": "ef6cc85e-9fc2-4b66-a4e7-1de556c4ad21"
+      }
+    },
+    "owner": "app-demos"
   }
 }

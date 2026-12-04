@@ -1,6 +1,6 @@
 import Storage from 'expo-sqlite/kv-store';
 
-const key = 'folio.savings-target.v1';
+const key = 'expowallet.savings-target.v1';
 
 export function savingsTarget() {
   const raw = Storage.getItemSync(key);

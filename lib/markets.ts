@@ -35,12 +35,13 @@ export function parseSeries(raw: RawSeries | undefined, range: Range): Series {
 }
 
 async function request(path: string, signal: AbortSignal) {
-  const response = await fetch('https://query1.finance.yahoo.com' + path, { signal, headers: { 'User-Agent': 'Folio/1.0', Accept: 'application/json' } });
+  const response = await fetch('https://query1.finance.yahoo.com' + path, { signal, headers: { 'User-Agent': 'ExpoWallet/1.0', Accept: 'application/json' } });
   if (!response.ok) throw Error('Market data is unavailable.');
   return response.json();
 }
-export async function fetchSeries(symbol: string, range: Range, signal: AbortSignal) {
-  const body = await request('/v8/finance/chart/' + encodeURIComponent(symbol) + '?' + periods[range], signal);
+export async function fetchSeries(symbol: string, range: Range, signal: AbortSignal, pluralChartPath = false) {
+  const chartPath = pluralChartPath ? '/v8/finance/charts/' : '/v8/finance/chart/';
+  const body = await request(chartPath + encodeURIComponent(symbol) + '?' + periods[range], signal);
   return parseSeries(body.chart?.result?.[0], range);
 }
 export async function searchSecurities(query: string, signal: AbortSignal): Promise<Security[]> {

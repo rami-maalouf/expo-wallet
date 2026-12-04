@@ -1,0 +1,49 @@
+name: TestFlight feedback intake
+
+on:
+  app_store_connect:
+    beta_feedback:
+      types:
+        - screenshot
+  workflow_dispatch: {}
+
+jobs:
+  approve:
+    name: Review TestFlight submission before agent triage
+    type: require-approval
+
+  intake:
+    needs: [approve]
+    name: 1. File issue and dispatch expo-bot
+    environment: production
+    env:
+      FEEDBACK_KIND: screenshot
+      ASC_FEEDBACK_ID: ${{ app_store_connect.beta_feedback.id }}
+      BASE_BRANCH: main
+    outputs:
+      issue_number: ${{ steps.intake.outputs.issue_number }}
+      issue_url: ${{ steps.intake.outputs.issue_url }}
+      run_url: ${{ steps.intake.outputs.run_url }}
+      kind: ${{ steps.intake.outputs.kind }}
+    steps:
+      - uses: eas/checkout
+      # app.config.ts imports from expo/config; eas-cli can't read the
+      # project config (testflight:feedback, workflow:run) without them.
+      - uses: eas/install_node_modules
+      - id: intake
+        name: Fetch the submission, triage, file, dispatch
+        run: bash scripts/agent/intake-testflight.sh
+
+  report:
+    name: 2. Intake report
+    type: doc
+    needs: [intake]
+    params:
+      md: |
+        # 📲 TestFlight feedback → issue #${{ needs.intake.outputs.issue_number }}
+
+        Triaged as **${{ needs.intake.outputs.kind }}**.
+
+        - 🐙 **[GitHub issue](${{ needs.intake.outputs.issue_url }})**: the tester's comment, screenshots, and the agent triage
+        - 🤖 **[expo-bot run](${{ needs.intake.outputs.run_url }})**: replicating on an Expo Simulator, then opening and verifying a PR
+        - **Channel**: the fix PR gets its own `pr-<number>-<sha>` update channel; enter it under **Update channel** at `expowallet:///admin` on a compatible iOS release build

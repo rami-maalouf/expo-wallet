@@ -1,0 +1,77 @@
+name: Expo bot on new pull requests
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  review:
+    name: Review and verify the new pull request
+    runs-on: ubuntu-latest
+    if: >-
+      vars.EXPO_WALLET_AGENT_WORKFLOWS_ENABLED == 'true' &&
+      !github.event.pull_request.draft &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      !startsWith(github.head_ref, 'expo-bot/') &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.pull_request.author_association)
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+      EXPO_ACCOUNT_OWNER: ${{ vars.EXPO_ACCOUNT_OWNER }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE_NUMBER: ${{ github.event.pull_request.number }}
+      ACTOR: ${{ github.event.pull_request.user.login }}
+      ACTION_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Check repository write permission
+        run: |
+          permission=$(gh api "repos/$GH_REPO/collaborators/$ACTOR/permission" --jq .permission)
+          case "$permission" in
+            admin|maintain|write) ;;
+            *) echo "Repository write permission is required."; exit 1 ;;
+          esac
+
+      # The PR's head branch, not the merge ref: `eas workflow:run` uploads
+      # this checkout, so every EAS job sees the PR's code as pushed.
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - name: Check the secret this trigger needs
+        env:
+          # A secret cannot be read in an `if`; compare it to '' here.
+          HAS_EXPO_TOKEN: ${{ secrets.EXPO_TOKEN != '' }}
+        run: |
+          [ "$HAS_EXPO_TOKEN" = "true" ] && exit 0
+          bash scripts/agent/bot-comment.sh "🤖 Expo bot" \
+            "⚠️ **This repository has no \`EXPO_TOKEN\` secret**, so the automatic review of new pull requests cannot run. Add the secret under Settings → Secrets and variables → Actions; until then, comment \`@expo-bot review\` once it is there."
+          exit 1
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      # app.config.ts imports from expo/config; eas-cli cannot read the
+      # project config (workflow:run) until node_modules exist.
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.3"
+
+      - name: Install dependencies
+        run: env -u GH_TOKEN bun install --frozen-lockfile
+
+      # dispatch.sh posts the status comment itself, or the failure
+      # comment (with a link to this run) when the dispatch does not start.
+      - name: Dispatch the review and the Expo Simulator verification
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          MODE: review
+          INSTRUCTION: ""
+        run: bash scripts/agent/dispatch.sh

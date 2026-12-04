@@ -1,0 +1,20 @@
+name: Compare iOS release health
+on:
+  schedule:
+    - cron: '15 12 * * *'
+jobs:
+  assess:
+    environment: production
+    outputs:
+      decision: ${{ steps.report.outputs.decision }}
+    steps:
+      - uses: eas/checkout
+      - run: command -v gh >/dev/null || (sudo apt-get update && sudo apt-get install -y gh)
+      - id: report
+        run: bash scripts/agent/observe-release-health.sh
+  healthy:
+    needs: [assess]
+    if: ${{ needs.assess.outputs.decision == 'pass' }}
+    type: doc
+    params:
+      md: The latest iOS release passed the startup metric gate.

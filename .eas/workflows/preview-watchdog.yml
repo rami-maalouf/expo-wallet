@@ -1,0 +1,38 @@
+name: Preview watchdog
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        type: string
+        description: "List what would be stopped without stopping anything"
+        default: "true"
+      max_age_minutes:
+        type: string
+        description: "Stop evidence-site preview sessions older than this many minutes"
+        default: "20"
+
+jobs:
+  stop_stale_previews:
+    name: 1. Stop evidence-site previews past their allowance
+    environment: production
+    env:
+      DRY_RUN: ${{ inputs.dry_run || 'true' }}
+      PREVIEW_MAX_AGE_MINUTES: '${{ inputs.max_age_minutes }}'
+    steps:
+      - uses: eas/checkout
+      # app.config.ts imports from expo/config; eas-cli can't read the
+      # project config until node_modules exist.
+      - uses: eas/install_node_modules
+      - name: Stop stale preview sessions
+        run: |
+          set -euo pipefail
+          # EXPO_TOKEN_SIMULATOR first when set, else the run's own token.
+          export EXPO_TOKEN="${EXPO_TOKEN_SIMULATOR:-${EXPO_TOKEN:-}}"
+          [[ "$PREVIEW_MAX_AGE_MINUTES" =~ ^[1-9][0-9]*$ ]] || { echo "A positive age is required"; exit 1; }
+          case "$DRY_RUN" in
+            true) FLAG="--dry-run" ;;
+            false) FLAG="" ;;
+            *) echo "dry_run must be true or false"; exit 1 ;;
+          esac
+          ./node_modules/.bin/eas-simulator-evidence sweep --name-suffix " · Expo Wallet · evidence-site preview" --older-than "$PREVIEW_MAX_AGE_MINUTES" $FLAG
