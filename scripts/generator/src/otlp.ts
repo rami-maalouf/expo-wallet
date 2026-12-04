@@ -217,7 +217,7 @@ export async function send(kind: Kind, payload: unknown, tries = 4): Promise<{ s
     try {
       const res = await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", "user-agent": "observe-demo-generator" },
+        headers: { "content-type": "application/json", "user-agent": "expo-wallet-generator" },
         body: JSON.stringify(payload),
       });
       last = { status: res.status, body: await res.text() };

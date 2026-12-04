@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Expo Wallet",
-    "slug": "observe-demo",
+    "slug": "expo-wallet",
     "version": "1.0.0",
     "scheme": "expowallet",
     "orientation": "portrait",
@@ -20,7 +20,7 @@
     "extra": {
       "criticalIndex": 0,
       "eas": {
-        "projectId": "8ce25bc8-8269-4b95-aaaf-698058dda8fa"
+        "projectId": "b4053498-5158-42bb-a558-a263a8602144"
       }
     },
     "owner": "expo"

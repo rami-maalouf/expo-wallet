@@ -37,7 +37,7 @@ Adapted from [Jacob Hammerle’s Expo agentic workflow demo](https://github.com/
 
 ## Follow a production error
 
-Expo Wallet uses the Expo project `@expo/observe-demo` (demo project, simulated users). The trigger supplies an event ID and fingerprint. The agent reads the stack and related occurrences with `eas observe:event` and `eas observe:errors --fingerprint`, both with `--json`.
+Expo Wallet uses the Expo project `@expo/expo-wallet` (demo project, simulated users). The trigger supplies an event ID and fingerprint. The agent reads the stack and related occurrences with `eas observe:event` and `eas observe:errors --fingerprint`, both with `--json`.
 
 ```mermaid
 flowchart TD
