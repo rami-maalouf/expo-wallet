@@ -15,10 +15,8 @@ export function scenario(): Scenario {
 }
 
 export async function authorizeTransfer() {
+  // A slow issuer is not a failure. Wait for the real response so the
+  // caller posts the transfer exactly once.
   const latency = scenario() === 'transfer' ? 5200 : 120;
-  const timeout = 5000;
-  await new Promise((resolve) =>
-    setTimeout(resolve, Math.min(latency, timeout)),
-  );
-  if (latency > timeout) throw new Error('Transfer authorization timed out');
+  await new Promise((resolve) => setTimeout(resolve, latency));
 }

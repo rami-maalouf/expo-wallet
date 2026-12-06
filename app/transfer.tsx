@@ -51,7 +51,7 @@ function TransferScreen() {
       router.dismissTo('/');
     } catch (cause) {
       Observe.reportError(cause);
-      setError('Transfer could not be completed. Check your balance and try again.');
+      setError('Transfer could not be completed. Try again.');
     } finally {
       pending.current = false;
       setBusy(false);
