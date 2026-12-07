@@ -34,6 +34,7 @@
     },
     "production": {
       "autoIncrement": true,
+      "uploadSourceMaps": true,
       "environment": "production",
       "channel": "production",
       "env": {
