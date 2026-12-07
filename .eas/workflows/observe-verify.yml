@@ -63,6 +63,7 @@ jobs:
           agent_run_id: ${{ needs.verify.outputs.agent_run_id }}
           name: verdict
       - run: command -v gh >/dev/null || (sudo apt-get update && sudo apt-get install -y gh)
+      - uses: eas/install_node_modules
       - run: bash scripts/agent/observe-check-revision.sh
       - run: |
           EVIDENCE_PATH="${{ steps.evidence.outputs.artifact_path }}" \
@@ -83,6 +84,7 @@ jobs:
     steps:
       - uses: eas/checkout
       - run: command -v gh >/dev/null || (sudo apt-get update && sudo apt-get install -y gh)
+      - uses: eas/install_node_modules
       - run: bash scripts/agent/observe-check-revision.sh
   fingerprint:
     needs: [revision]
