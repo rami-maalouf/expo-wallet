@@ -35,7 +35,8 @@ jobs:
            - transfer timeout: expowallet:///rehearsal-reset?fault=transfer, then tap Transfer, enter 1, tap Review, tap Confirm.
            - card freeze rejection: expowallet:///rehearsal-reset?fault=card, then open the card and freeze it.
            - markets feed failure: expowallet:///rehearsal-reset?fault=markets, then open Markets.
-           For a transfer, the fix passes only if the transfer completes once, one receipt appears, and the balances agree.
+           For the transfer timeout: lib/rehearsal.ts is the simulated bank, and with fault=transfer it never confirms in time. So the fix cannot make that transfer complete. It passes only if all of these hold: the app gives control back within 10 seconds of Confirm; no money moves and no receipt appears while the outcome is unconfirmed; the message says the outcome is not confirmed and does not blame the balance; a retry never posts the transfer twice (if a retry completes, exactly one receipt appears and the balances agree).
+           For the healthy transfer in step 3, the fix passes only if the transfer completes once, one receipt appears, and the balances agree.
         3. Check the healthy path too. Start a new session with expowallet:///rehearsal-reset?fault=normal as openUrl and make a normal transfer of 2.
         4. Take a screenshot of each result.
         5. Create one Linux sandbox without a project. In it, write evidence.md with the steps, the expected and the actual result for each check, and the simulator session IDs. Write verdict.txt with PASS alone only if every check passed, otherwise FAIL. A removed scenario, a suppressed error report or a step you could not run is a FAIL.
