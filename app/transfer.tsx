@@ -8,6 +8,7 @@ import { postTransfer, readTransfers } from '../lib/ledger';
 
 import { Observe, ObserveErrorBoundary } from 'expo-observe';
 import { authorizeTransfer } from '../lib/rehearsal';
+import { runTransfer } from '../lib/transfer-flow';
 
 export default function TransferRoute() {
   return <ObserveErrorBoundary fallback={({ resetError }) => <Page><LoadState error="Your transfer screen could not be loaded." retry={resetError} /></Page>}>
@@ -42,20 +43,21 @@ function TransferScreen() {
     pending.current = true;
     setBusy(true);
     setError('');
-    try {
-      Observe.logEvent('transfer.started');
-      await authorizeTransfer();
-      postTransfer(id, source, cents);
+    Observe.logEvent('transfer.started');
+    const outcome = await runTransfer({ authorize: authorizeTransfer, post: () => postTransfer(id, source, cents) });
+    if (outcome.status === 'completed') {
       completed.current = true;
       Observe.logEvent('transfer.completed');
       router.dismissTo('/');
-    } catch (cause) {
-      Observe.reportError(cause);
+    } else if (outcome.status === 'unconfirmed') {
+      Observe.logEvent('transfer.unconfirmed');
+      setError('We could not confirm this transfer, and no money has moved yet. Tap Confirm to try again. It will not be sent twice.');
+    } else {
+      Observe.reportError(outcome.cause);
       setError('Transfer could not be completed. Check your balance and try again.');
-    } finally {
-      pending.current = false;
-      setBusy(false);
     }
+    pending.current = false;
+    setBusy(false);
   }
   return <Page>
     <Stack.Screen options={{ title: review ? 'Review transfer' : 'Transfer money', headerBackButtonDisplayMode: 'minimal' }} />
