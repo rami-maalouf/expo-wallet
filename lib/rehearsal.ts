@@ -14,11 +14,16 @@ export function scenario(): Scenario {
   return (Storage.getItemSync('expowallet.rehearsal') ?? 'card') as Scenario;
 }
 
+// a named error so Observe groups transfer timeouts on their own.
+export class TransferTimeoutError extends Error {
+  name = 'TransferTimeoutError';
+}
+
 export async function authorizeTransfer() {
   const latency = scenario() === 'transfer' ? 5200 : 120;
   const timeout = 5000;
   await new Promise((resolve) =>
     setTimeout(resolve, Math.min(latency, timeout)),
   );
-  if (latency > timeout) throw new Error('Transfer authorization timed out');
+  if (latency > timeout) throw new TransferTimeoutError('Transfer authorization timed out');
 }

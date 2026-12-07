@@ -37,13 +37,14 @@ Adapted from [Jacob Hammerle’s Expo agentic workflow demo](https://github.com/
 
 ## Follow a production error
 
-Expo Wallet uses the Expo project `@app-demos/expo-wallet` (demo project, simulated users). The trigger supplies an event ID and fingerprint. The agent reads the stack and related occurrences with `eas observe:event` and `eas observe:errors --fingerprint`, both with `--json`.
+Expo Wallet uses the Expo project `@app-demos/expo-wallet` (demo project, simulated users). The loop runs its agents with [Agent Sessions](https://docs.expo.dev/preview/agent-sessions/introduction/), a private beta: each agent is a `type: agent` job in Expo Workflows. Expo runs Claude Code with the subscription connected to the Expo account, gives the agent a scoped Runner role and a budget, and keeps the project code in a separate sandbox. The trigger supplies an event ID and fingerprint. The agent reads the stack and the session with the Expo Observe MCP tools. It cannot push, so it returns a patch and a report, and a separate job opens the pull request.
 
 ```mermaid
 flowchart TD
-  A[New production iOS error] --> B[Read event and reproduce on Expo Simulators]
-  B --> C[Open fix PR and dispatch its commit]
-  C --> D[Verify embedded candidate on a fresh simulator]
+  A[New production iOS error] --> B[Agent job reads the event and reproduces it on Expo Simulators]
+  B --> P[Agent fixes it in a sandbox and returns a tested patch]
+  P --> C[Open fix PR and dispatch its commit]
+  C --> D[Second agent job verifies the embedded candidate on a fresh simulator]
   D --> E[Person reviews evidence and approves]
   E --> F[Check PR revision and production fingerprint]
   F -->|Matching store build| G[Expo Update]
@@ -52,14 +53,14 @@ flowchart TD
 
 | Expo Workflows recipe | What it does |
 | --- | --- |
-| `observe-self-heal.yml` | Builds a baseline, reproduces a new production iOS error, and opens a fix PR with evidence. |
-| `observe-verify.yml` | Builds the exact candidate, repeats the failure on fresh Expo Simulators, and waits for approval. Checks the PR head and base again before selecting Expo Update or Expo Build. |
+| `observe-self-heal.yml` | Builds a baseline. An agent job reproduces a new production iOS error, fixes it in a sandbox with a failing test first, and uploads a patch and a report. A job applies the patch, opens the fix PR and dispatches verification. |
+| `observe-verify.yml` | Builds the exact candidate. A second agent job repeats the failure and a healthy transfer on fresh Expo Simulators. A job posts its evidence on the PR, then the run waits for approval. Checks the PR head and base again before selecting Expo Update or Expo Build. |
 | `observe-release-health.yml` | Compares median startup TTI for two production iOS versions over seven days. Each needs 30 events. A rise above 20% flags a regression. The job files a report. |
 | `observe-daily.yml` | Generates the previous UTC day's simulated sessions at 01:30 UTC. Set the preview variable `EXPO_WALLET_SEND_SIMULATED=1` to enable delivery. |
 
 ### Set up the shared rehearsal
 
-Connect the private repository for Expo Wallet to the existing Expo project. Install the workflows on the default branch before exercising Observe triggers. Use the credentials from “Connect your own project” above. Give the production jobs an Expo token with access to Expo Observe, Expo Simulators and workflow dispatch. Set `APP_VARIANT=production` for production updates. Confirm the store credentials and channel belong to Expo Wallet before approving a release. Expo Build creates a binary. App Store submission and merging the fix PR are separate actions.
+Connect the repository for Expo Wallet to the existing Expo project. Install the workflows on the default branch before exercising Observe triggers. Turn on Agent Sessions for the owning account, then connect Claude Code in the account's connection settings. The agent jobs need no token in the workflow. The jobs that open the PR and post evidence need the `GITHUB_TOKEN` from “Connect your own project” above, and an Expo token with workflow dispatch, in the production environment. Set `APP_VARIANT=production` for production updates. Confirm the store credentials and channel belong to Expo Wallet before approving a release. Expo Build creates a binary. App Store submission and merging the fix PR are separate actions.
 
 For the historical dashboard, select the **simulated** environment. From `scripts/generator`, run `bun src/backfill.ts` for a dry run. November 8, 2026 is the earliest accepted date. The default end is yesterday in UTC. Use `--from=YYYY-MM-DD --through=YYYY-MM-DD` for an explicit range. Build 11 introduces transfer timeouts and native card crashes. The Markets outage falls on November 23. Build 12 fixes the transfer and native regressions on November 27.
 
@@ -67,4 +68,4 @@ After approving the dry run, set `EXPO_WALLET_PROJECT_ID` to the linked project 
 
 ### Copy into your app
 
-Wrap your root in `ObserveRoot`, mark your first usable screen interactive and configure the environment and host filter. Report handled errors where your service knows the outcome. Copy the four workflow files, their prompts and the Observe scripts alongside the existing agent runner. Adapt the bundle ID, deep links, expected outcomes and fixable directories to your app. Set your repository and Expo project identity, simulator build profile and production channel. Keep the verification build on its embedded JavaScript and dispatch by full commit SHA. Use the generator only in a dedicated demo project.
+Wrap your root in `ObserveRoot`, mark your first usable screen interactive and configure the environment and host filter. Report handled errors where your service knows the outcome. Copy the four workflow files and `scripts/agent/observe-open-pr.sh`, `observe-gate.sh` and `observe-check-revision.sh`. The agent prompts live inside the two agent jobs. Adapt the bundle ID, deep links, expected outcomes and fixable directories to your app. Set your repository and Expo project identity, simulator build profile and production channel. Keep the verification build on its embedded JavaScript and dispatch by full commit SHA. Use the generator only in a dedicated demo project.
