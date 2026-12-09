@@ -5,7 +5,8 @@
 # machine that gets faster or slower during the session changes both sides the same way.
 # expo observe gets the launch metrics of each launch (first render, time to interactive,
 # bundle load). the proof page reads them back by the launch times that this script records.
-# the script never fails the job: with no data the page says "not compared".
+# the script never fails the job: with no data the page says "not compared". errors of the
+# commands go to the job log, so a run with no data shows its cause.
 # it prints one json line and gives it to the next job as the step output "data" (base64).
 set -uo pipefail
 export EAS_CLI_VERSION="${EAS_CLI_VERSION:-27.11.0}"
@@ -17,7 +18,7 @@ work=$(mktemp -d)
 eas() { bunx --package "eas-cli@${EAS_CLI_VERSION}" eas "$@" </dev/null; }
 # simulator sessions can use their own token, like the other workflows of this project.
 sim() { if [ -n "${EXPO_TOKEN_SIMULATOR:-}" ]; then EXPO_TOKEN="$EXPO_TOKEN_SIMULATOR" eas "$@"; else eas "$@"; fi; }
-control() { sim simulator:control "$@" --id "$session" --non-interactive >/dev/null 2>&1; }
+control() { sim simulator:control "$@" --id "$session" --non-interactive >/dev/null; }
 field() { node -e "
   let s = ''; process.stdin.on('data', d => s += d).on('end', () => {
     try { const d = JSON.parse(s.slice(s.search(/[\[{]/))); console.log(String(process.argv[1].split('.').reduce((v, k) => v?.[k], Array.isArray(d) ? d[0] : d) ?? '')); } catch { console.log(''); }
@@ -28,7 +29,7 @@ json_list() { local IFS=,; echo "[$*]"; }
 # app_of <build id> -> the path of the .app of that build, or nothing.
 app_of() {
   local url
-  url=$(eas build:view "$1" --json 2>/dev/null | field artifacts.applicationArchiveUrl)
+  url=$(eas build:view "$1" --json | field artifacts.applicationArchiveUrl)
   [[ "$url" == https://* ]] || return 1
   mkdir -p "$work/$1"
   curl -fsSL --max-time 300 "$url" -o "$work/$1.tar.gz" && tar -xzf "$work/$1.tar.gz" -C "$work/$1" || return 1
@@ -43,13 +44,13 @@ parent=""
 if [[ "${CANDIDATE_SHA:-}" =~ ^[0-9a-f]{40}$ ]]; then
   export GH_REPO="${GH_REPO:-$(node scripts/agent/gh.mjs repo)}"
   export GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-  parent=$(gh api "repos/$GH_REPO/commits/$CANDIDATE_SHA" --jq '.parents[0].sha' 2>/dev/null || true)
+  parent=$(gh api "repos/$GH_REPO/commits/$CANDIDATE_SHA" --jq '.parents[0].sha' || true)
 fi
 # the first agent's run built the parent commit to reproduce the error. that build is "before".
 [[ "$parent" =~ ^[0-9a-f]{40}$ ]] || parent=""
 if [ -n "$parent" ] && [ -z "$before_build" ]; then
   before_build=$(eas build:list --platform ios --build-profile verification --git-commit-hash "$parent" \
-    --status finished --limit 1 --json --non-interactive 2>/dev/null | field id)
+    --status finished --limit 1 --json --non-interactive | field id)
 fi
 [[ "$before_build" =~ ^[0-9a-f-]{36}$ ]] || before_build=""
 [[ "$after_build" =~ ^[0-9a-f-]{36}$ ]] || after_build=""
@@ -81,7 +82,7 @@ if [ -n "$before_build" ]; then before_app=$(app_of "$before_build") || finish; 
 # the session installs and opens the first build one time before it is ready.
 first=${sides[0]}_build
 session=$(sim simulator:start --platform ios --build-id "${!first}" --name "Launch timing, before and after the fix" \
-  --max-duration-minutes 20 --out-config-type env --json --non-interactive 2>/dev/null | field id)
+  --max-duration-minutes 20 --out-config-type env --json --non-interactive | field id)
 [[ "$session" =~ ^[0-9a-f-]{36}$ ]] || { session=""; finish; }
 sleep "$settle"
 
