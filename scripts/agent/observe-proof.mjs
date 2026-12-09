@@ -77,6 +77,9 @@ export function stepsOf(session, notes = []) {
   const shots = all.filter(t => t.kind === 'screenshot' && t.outcome === 'success');
   const points = (session.recording?.width || 1206) / 3;
   const ratio = (session.recording?.height || 2622) / (session.recording?.width || 1206);
+  // the agent writes one note for each action, and sometimes one for the open too.
+  // a note goes on a frame only when the counts agree. a note on the wrong frame reads as a false statement.
+  const shift = notes.length === actions.length ? 0 : notes.length === actions.length - 1 ? 1 : null;
   return actions.map((action, i) => {
     const next = actions[i + 1];
     const lastShot = shots.filter(s => s.offsetMs > action.offsetMs).at(-1);
@@ -90,7 +93,7 @@ export function stepsOf(session, notes = []) {
       : action.kind === 'type' ? 'Type text' : text(action.label, 60) || action.kind;
     const tap = next?.kind === 'tap' && Number.isFinite(next.x) && Number.isFinite(next.y)
       ? { x: next.x / points, y: next.y / (points * ratio) } : null;
-    return { at, startMs: action.offsetMs, recorded, named: Boolean(named) || action.kind === 'open', note: action.kind === 'open' ? '' : text(notes[i - 1], 160), nextTap: tap };
+    return { at, startMs: action.offsetMs, recorded, named: Boolean(named) || action.kind === 'open', note: shift === null ? '' : text(notes[i - shift], 160), nextTap: tap };
   });
 }
 
@@ -118,6 +121,8 @@ function collectSession(id, dir, tag, notes) {
       run('ffmpeg', ['-v', 'error', '-y', '-ss', at.toFixed(2), '-i', video, '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '5', join(site, file)]);
       return { ...step, at: Math.round(at * 1000), image: file };
     });
+    // notes that match no frame are still shown, as a plain list under the frames.
+    if (!out.steps.some(step => step.note)) out.looseNotes = list(notes, 12, 160);
     // the clip starts just before the first action after launch, so nobody watches a boot screen.
     const first = out.steps[1]?.startMs ?? out.steps[0]?.at ?? 0;
     const from = Math.max(0, first - 2000) / 1000;
@@ -245,7 +250,7 @@ function filmstrip(session) {
     <span class="step-n">${i + 1}<time>${clock(step.at)}</time></span>
     <span class="step-rec">${esc(step.recorded)}</span>
     ${step.note ? `<span class="step-note">${esc(step.note)}</span>` : ''}
-  </li>`).join('')}</ol>`;
+  </li>`).join('')}</ol>${session.looseNotes?.length ? `<div class="loose"><p>The agent's notes for this session ${src('agent')}. Their number does not match the recorded steps, so they are not put on the frames.</p><ol>${session.looseNotes.map(note => `<li>${esc(note)}</li>`).join('')}</ol></div>` : ''}`;
 }
 
 function patch(file) {
@@ -308,7 +313,7 @@ export function render(b) {
 </header>
 <main>
 <section class="hero">
-  <div class="stamp" aria-hidden="true"><span>${pass ? 'Pass' : 'Fail'}</span><small>${passed} of ${b.checks.length} checks</small></div>
+  <div class="stamp" aria-hidden="true"><span>${pass ? 'Pass' : 'Fail'}</span><small>${passed} of ${b.checks.length} passed</small></div>
   <div>
     <p class="kicker">${e ? `${esc(e.type)} in ${esc(e.environment)} · version ${esc(e.appVersion)}` : 'Observe error'}</p>
     <h1>${pass ? 'This fix passed every check.' : 'This fix did not pass.'}</h1>
@@ -499,6 +504,9 @@ dd{margin:0;font-weight:500}
 .step-n time{color:var(--soft)}
 .step-rec{font:400 12px/1.35 var(--mono);color:var(--soft)}
 .step-note{font-size:13.5px;line-height:1.35}
+.loose{border-left:2px solid var(--line);padding:2px 0 2px 16px;margin:14px 0 0;max-width:74ch}
+.loose p{margin:0 0 6px;color:var(--soft);font-size:14px}
+.loose ol{margin:0;padding-left:20px;font-size:14px;line-height:1.5}
 .links{display:flex;gap:10px 22px;flex-wrap:wrap;margin:14px 0 0;font-size:14px}
 .said{border-left:2px solid var(--line);padding:2px 0 2px 16px;margin:0 0 20px;max-width:74ch}
 .said h3{margin-bottom:6px}.said p{margin:0;color:var(--soft)}

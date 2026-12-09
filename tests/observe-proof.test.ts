@@ -60,6 +60,9 @@ test('steps start when the app opens, skip failed actions, and mark the next tap
   const ref = stepsOf({ timeline: [{ kind: 'open', offsetMs: 0, outcome: 'success' }, { kind: 'tap', offsetMs: 900, outcome: 'success', x: 173, y: 156, targetLabel: '@e7' }] }, ['Tap Savings.']);
   expect(ref[1].recorded).toBe('Tap at (173, 156)');
   expect(ref[1].named).toBe(false);
+  const two = [{ kind: 'open', offsetMs: 0, outcome: 'success' }, { kind: 'tap', offsetMs: 900, outcome: 'success', x: 1, y: 1 }];
+  expect(stepsOf({ timeline: two }, ['Opened the link.', 'Tapped Savings.']).map((step: { note: string }) => step.note)).toEqual(['Opened the link.', 'Tapped Savings.']);
+  expect(stepsOf({ timeline: two }, ['a', 'b', 'c']).map((step: { note: string }) => step.note)).toEqual(['', '']);
 });
 
 test('the page escapes every text an agent wrote', () => {
