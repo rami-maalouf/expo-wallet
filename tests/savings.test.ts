@@ -34,3 +34,12 @@ test('a target needs a positive amount and a date', () => {
   expect(() => saveTarget(0, '2027-06-30')).toThrow();
   expect(() => saveTarget(100, 'soon')).toThrow();
 });
+
+test('a target saved by version 1.0 as a bare amount keeps its amount and gets a date', () => {
+  records.set('expowallet.savings-target.v1', '750000');
+  const target = savingsTarget();
+  expect(target.cents).toBe(750000);
+  expect(target.due).toBe(dueIn(12));
+  expect(() => dueLabel(target.due)).not.toThrow();
+  expect(records.get('expowallet.savings-target.v1')).toBe('750000');
+});
