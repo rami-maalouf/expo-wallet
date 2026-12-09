@@ -18,7 +18,16 @@ export function dueLabel(due: string) {
 
 export function savingsTarget(): Target {
   const raw = Storage.getItemSync(key);
-  return raw === null ? { cents: 1000000, due: dueIn(12) } : JSON.parse(raw);
+  if (raw === null) return { cents: 1000000, due: dueIn(12) };
+  return readTarget(JSON.parse(raw));
+}
+
+// version 1.0 saved only the amount in cents, as a bare number. It has no date, so it gets the default one.
+function readTarget(saved: unknown): Target {
+  if (typeof saved === 'number' && Number.isSafeInteger(saved) && saved > 0) return { cents: saved, due: dueIn(12) };
+  const { cents, due } = (saved ?? {}) as Partial<Target>;
+  if (Number.isSafeInteger(cents) && cents! > 0 && typeof due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(due)) return { cents: cents!, due };
+  return { cents: 1000000, due: dueIn(12) };
 }
 
 export function saveTarget(cents: number, due: string) {
