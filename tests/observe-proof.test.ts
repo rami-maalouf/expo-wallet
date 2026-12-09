@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 
 // the page builder is a plain node module with no types.
 const file = '../scripts/agent/observe-proof.mjs';
-const { describe, readEvidence, render, stepsOf, withoutData } = await import(file);
+const { describe, judge, launchesOf, memoryAfterLaunch, performanceOf, readEvidence, render, stepsOf, usageOf, withoutData } = await import(file);
 
 const session = '01a258c1-7e5c-7219-abef-58e58e7f06e8';
 const report = (data: unknown) => `# Evidence\n\nSimulator session: ${session}\n\n## Data\n\n\`\`\`json\n${JSON.stringify(data)}\n\`\`\`\n`;
@@ -99,4 +99,68 @@ test('the pull request block links the page and lists each check', () => {
   expect(block).toContain('✅ **Data from version 1.0**');
   expect(block).toContain('Not checked: 3 things.');
   expect(render(bundle())).toContain('3 things were not checked');
+});
+
+const side = (tti: number[], memory = [72.5, 72.6]) => ({ launches: tti.length, metrics: { tti, ttr: tti.map(v => v - 20), bundle_load: [28, 30], memory }, slowFrames: [1, 1], frozenFrames: [0, 0] });
+const device = { id: session, url: '', device: 'iPhone 17' };
+
+test('a launch counts as slower only when the change is large', () => {
+  expect(judge([268, 270, 272], [300, 310, 305], 50)).toBe('same');
+  expect(judge([268, 270, 272], [420, 430, 410], 50)).toBe('slower');
+  expect(judge([400, 410, 420], [250, 255, 260], 50)).toBe('faster');
+  expect(judge([28, 30], [70, 72], 50)).toBe('same');
+  expect(judge([], [270], 50)).toBe('none');
+});
+
+test('two builds on one device are kept apart by the recorded launch times', () => {
+  const start = Date.parse('2026-12-09T05:17:40Z');
+  const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
+  const row = (seconds: number, value: number, easClientId: string, extra = {}) => ({ timestamp: at(seconds), value, easClientId, ...extra });
+  // before at 0 s and 18 s, a new install with a launch that is not counted at 40 s, after at 58 s and 76 s.
+  const found = launchesOf({
+    tti: [row(-17, 0.325, 'mine'), row(5, 0.269, 'mine', { customParams: { 'expo.frameRate.slowFrames': 1, 'expo.frameRate.frozenFrames': 0 } }), row(9, 0.6, 'other'),
+      row(23, 0.277, 'mine'), row(46, 0.433, 'mine'), row(63, 0.345, 'mine'), row(82, 0.351, 'mine')],
+    ttr: [row(-18, 0.296, 'mine'), row(5, 0.251, 'mine'), row(23, 0.258, 'mine'), row(63, 0.32, 'mine')],
+    bundle_load: [row(5, 0.028, 'mine')],
+  }, [start, start + 18000], [start + 58000, start + 76000], [start + 40000]);
+  expect(found.before.metrics.tti).toEqual([269, 277]);
+  expect(found.after.metrics.tti).toEqual([345, 351]);
+  expect(found.before.metrics.ttr).toEqual([251, 258]);
+  expect(found.after.metrics.ttr).toEqual([320]);
+  expect(found.before.slowFrames).toEqual([1]);
+  expect(launchesOf({ tti: [] }, [start], [start + 18000]).after.metrics.tti).toEqual([]);
+});
+
+test('memory after launch is the last sample before the app stops', () => {
+  const t0 = Date.parse('2026-12-09T05:17:00Z');
+  const samples = [[8, 71], [9, 72.4], [15, 8], [16, 69], [17, 72.9], [24, 13], [25, 72.7], [31, 20], [33, 74.1]].map(([t, memMB]) => ({ t: t * 1000, memMB }));
+  const marks = [t0 + 14000, t0 + 23000, t0 + 30000];
+  expect(memoryAfterLaunch(samples, t0, [t0 + 14000], marks)).toEqual([72.9]);
+  expect(memoryAfterLaunch(samples, t0, [t0 + 30000], marks)).toEqual([74.1]);
+  expect(memoryAfterLaunch(samples, t0, [t0 + 90000], marks)).toEqual([]);
+});
+
+test('cpu and memory are counted from the app open', () => {
+  const usage = usageOf({ timeline: [{ kind: 'open', offsetMs: 5000 }, { kind: 'tap', offsetMs: 30000, outcome: 'success' }], metrics: { samples: [{ t: 4000, cpu: 1, memMB: 1 }, { t: 7500, cpu: 0, memMB: 52 }, { t: 9200, cpu: 54, memMB: 72 }] } });
+  expect(usage.tapAt).toBe(25);
+  expect(usage.points).toEqual([[2.5, 0, 52], [4.2, 54, 72]]);
+});
+
+test('the page shows the launch numbers and says when the fix is slower', () => {
+  const same = bundle({ performance: { base: 'b'.repeat(40), session: device, before: side([268, 270, 272]), after: side([266, 271, 269]) } });
+  expect(performanceOf(same).state).toBe('fine');
+  expect(render(same)).toContain('No large change in launch performance: time to interactive 270 ms before, 269 ms after, 3 launches each.');
+  expect(render(same)).toContain('3 launches before, 3 after, on one iPhone 17.');
+  expect(describe(same, 'https://example--observe.expo.app')).toContain('No large change in launch performance');
+  const slow = bundle({ performance: { base: '', session: device, before: side([268, 270, 272]), after: side([420, 430, 410], [95, 96]) } });
+  expect(performanceOf(slow).line).toBe('Worse with the fix: time to interactive 270 ms before, 420 ms after; time to first render 250 ms before, 400 ms after; memory after launch 72.5 MB before, 95.5 MB after. You decide if that is acceptable.');
+  expect(render(slow)).toContain('chip-slower">higher</span> +32%');
+  expect(render(slow)).toContain('This fix passed every check.');
+  const fast = bundle({ performance: { base: '', session: device, before: side([420, 430, 410]), after: side([268, 270, 272]) } });
+  expect(performanceOf(fast).line).toBe('Better with the fix: time to interactive 420 ms before, 270 ms after; time to first render 400 ms before, 250 ms after. No launch metric is worse, 3 launches each.');
+  const none = bundle({ performance: { base: '', session: device, before: null, after: side([266, 271]) } });
+  expect(render(none)).toContain('Launch performance was not compared: no build of the commit before the fix was found');
+  expect(describe(none, 'https://example--observe.expo.app')).not.toContain('aunch');
+  expect(render(bundle({ performance: { base: '', session: null, before: side([]), after: side([]) } }))).toContain('not compared: no simulator session ran the launches');
+  expect(render(bundle())).not.toContain('id="performance"');
 });

@@ -97,6 +97,16 @@ export function stepsOf(session, notes = []) {
   });
 }
 
+// cpu and memory of the app during a session, one sample each second, counted from the open.
+export function usageOf(session) {
+  const timeline = Array.isArray(session.timeline) ? session.timeline : [];
+  const open = timeline.find(t => t.kind === 'open')?.offsetMs;
+  const tap = timeline.find(t => t.kind === 'tap' && t.outcome !== 'failure' && t.offsetMs > open)?.offsetMs;
+  const samples = (session.metrics?.samples ?? []).filter(s => [s.t, s.cpu, s.memMB].every(Number.isFinite) && s.t >= open);
+  if (!Number.isFinite(open) || samples.length < 2) return null;
+  return { tapAt: Number.isFinite(tap) ? Math.round((tap - open) / 100) / 10 : null, points: samples.slice(0, 240).map(s => [Math.round((s.t - open) / 100) / 10, s.cpu, s.memMB]) };
+}
+
 function collectSession(id, dir, tag, notes) {
   mkdirSync(dir, { recursive: true });
   try { run('./node_modules/.bin/eas-simulator-evidence', ['collect', dir, '--session', id]); }
@@ -105,7 +115,7 @@ function collectSession(id, dir, tag, notes) {
   const out = {
     id, name: text(session.name, 80), device: text(session.device?.name, 40), runtime: text(session.device?.runtime, 40),
     startedAt: session.startedAt, durationMs: session.durationMs, url: /^https:\/\/expo\.dev\//.test(session.dashboardUrl || '') ? session.dashboardUrl : '',
-    steps: [], clip: '', ratio: (session.recording?.height || 2622) / (session.recording?.width || 1206),
+    steps: [], clip: '', ratio: (session.recording?.height || 2622) / (session.recording?.width || 1206), usage: usageOf(session),
   };
   const url = session.recording?.url || '';
   if (!ARTIFACT.test(url)) return out;
@@ -174,6 +184,98 @@ async function observeAfter(fingerprint, from, environment) {
   return result;
 }
 
+// ---------- launch performance: the same launches on the build before the fix and on the fixed build ----------
+
+export const PERF = [
+  { key: 'tti', label: 'Time to interactive', unit: 'ms', floor: 50, source: 'obs' },
+  { key: 'ttr', label: 'Time to first render', unit: 'ms', floor: 50, source: 'obs' },
+  { key: 'bundle_load', label: 'Bundle load', unit: 'ms', floor: 50, source: 'obs' },
+  { key: 'memory', label: 'Memory after launch', unit: 'MB', floor: 10, source: 'sim' },
+];
+export const median = values => { const v = [...values].sort((a, b) => a - b); const m = v.length >> 1; return v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : null; };
+
+// "slower" needs both: more than 20% and more than the floor of that metric. a few launches
+// on a shared simulator find a large change, not a small one.
+export function judge(before, after, floor) {
+  if (!before?.length || !after?.length) return 'none';
+  const base = median(before);
+  const change = median(after) - base;
+  return Math.abs(change) <= floor || Math.abs(change) <= base * 0.2 ? 'same' : change > 0 ? 'slower' : 'faster';
+}
+
+// the two builds run in one session, so a launch owns the time from its start to the next
+// recorded launch of that session.
+const until = (at, marks) => marks.find(mark => mark > at) ?? at + 60000;
+
+// memory at the end of each launch: the last sample before the app stops.
+export function memoryAfterLaunch(samples, t0, launches, marks) {
+  return launches.map(at => samples.filter(s => t0 + s.t >= at && t0 + s.t < until(at, marks)).at(-1)?.memMB).filter(Number.isFinite);
+}
+
+// finds the launches of the measured session in all launch metrics of the same minutes.
+// one simulator is one install, so its launches share one client id: the id with a row for
+// the most recorded launches is this session. the two builds have the same version, so only
+// the recorded launch time says which build a row is from.
+export function launchesOf(rows, before, after, skipped = []) {
+  const marks = [...before, ...after, ...skipped].sort((a, b) => a - b);
+  const during = (row, at) => { const t = Date.parse(row.timestamp); return t >= at && t < until(at, marks); };
+  const hits = {};
+  for (const at of [...before, ...after]) {
+    for (const id of new Set((rows.tti ?? []).filter(row => during(row, at)).map(row => row.easClientId))) hits[id] = (hits[id] ?? 0) + 1;
+  }
+  const client = Object.entries(hits).sort((x, y) => y[1] - x[1])[0]?.[0];
+  const side = times => {
+    const pick = name => times.map(at => (rows[name] ?? []).find(row => row.easClientId === client && Number.isFinite(row.value) && during(row, at))).filter(Boolean);
+    const ms = name => pick(name).map(row => Math.round(row.value * 10000) / 10);
+    const frames = key => pick('tti').map(row => Number(row.customParams?.[`expo.frameRate.${key}`])).filter(Number.isFinite);
+    return { metrics: { tti: ms('tti'), ttr: ms('ttr'), bundle_load: ms('bundle_load') }, slowFrames: frames('slowFrames'), frozenFrames: frames('frozenFrames') };
+  };
+  return { before: side(before), after: side(after) };
+}
+
+function launchPair(measure, dir, environment) {
+  const times = list => (Array.isArray(list) ? list : []).map(t => Date.parse(t)).filter(Number.isFinite).sort((x, y) => x - y);
+  const before = times(measure.before?.launches), after = times(measure.after?.launches), skipped = times(measure.skipped);
+  const all = [...before, ...after].sort((x, y) => x - y);
+  const empty = (side, launches) => (side ? { launches: launches.length, metrics: {}, slowFrames: [], frozenFrames: [] } : null);
+  const out = { session: null, before: empty(measure.before, before), after: empty(measure.after, after) };
+  if (!UUID.test(measure.session || '') || !all.length) return out;
+  out.session = { id: measure.session, url: '', device: '' };
+  const from = new Date(all[0] - 60000).toISOString();
+  const to = new Date(all.at(-1) + 120000).toISOString();
+  const rows = {};
+  for (const name of ['tti', 'ttr', 'bundle_load']) {
+    const found = eas(['observe:metrics', name, '--environment', environment, '--start', from, '--end', to, '--limit', '100'])?.events;
+    rows[name] = Array.isArray(found) ? found : [];
+  }
+  const found = launchesOf(rows, before, after, skipped);
+  if (out.before) Object.assign(out.before, found.before);
+  if (out.after) Object.assign(out.after, found.after);
+  try {
+    mkdirSync(dir, { recursive: true });
+    run('./node_modules/.bin/eas-simulator-evidence', ['collect', dir, '--session', measure.session]);
+    const session = JSON.parse(readFileSync(join(dir, 'session', 'session.json'), 'utf8'));
+    out.session.url = /^https:\/\/expo\.dev\//.test(session.dashboardUrl || '') ? session.dashboardUrl : '';
+    out.session.device = text(session.device?.name, 40);
+    const samples = session.metrics?.samples ?? [];
+    const t0 = Date.parse(session.metrics?.t0Iso);
+    const marks = [...all, ...skipped].sort((x, y) => x - y);
+    if (out.before) out.before.metrics.memory = memoryAfterLaunch(samples, t0, before, marks);
+    if (out.after) out.after.metrics.memory = memoryAfterLaunch(samples, t0, after, marks);
+  } catch (error) { console.error(`no session data for ${measure.session}: ${String(error.stderr || error.message).slice(0, 200)}`); }
+  return out;
+}
+
+// the measure job gives its result as base64 json. a file path works too, for a local run.
+function readMeasure() {
+  try {
+    const raw = process.env.MEASURE_PATH && existsSync(process.env.MEASURE_PATH) ? readFileSync(process.env.MEASURE_PATH, 'utf8')
+      : Buffer.from(process.env.MEASURE_DATA || '', 'base64').toString('utf8');
+    const data = JSON.parse(raw);
+    return data && typeof data === 'object' ? data : {};
+  } catch { return {}; }
+}
+
 // ---------- gather ----------
 
 function section(body, name) {
@@ -202,6 +304,10 @@ async function gather(dir) {
   const starts = checks.map(c => c.session.startedAt).filter(Boolean).sort();
   const after = error && starts.length ? await observeAfter(error.fingerprint, starts[0], env.OBSERVE_CANDIDATE_ENVIRONMENT || 'preview') : null;
 
+  const measure = readMeasure();
+  const environment = env.OBSERVE_CANDIDATE_ENVIRONMENT || 'preview';
+  const performance = { base: /^[0-9a-f]{40}$/.test(measure.base || '') ? measure.base : '', ...launchPair(measure, join(dir, 'sessions', 'launches'), environment) };
+
   const compare = tryJson('gh', ['api', `repos/${repo}/compare/main...${sha}`]);
   const files = (compare?.files ?? []).slice(0, 20).map(f => ({ name: text(f.filename, 200), additions: f.additions | 0, deletions: f.deletions | 0, patch: text(f.patch, 12000) }));
   const app = JSON.parse(readFileSync('app.json', 'utf8')).expo;
@@ -214,7 +320,7 @@ async function gather(dir) {
     commit: { sha, base: text(compare?.merge_base_commit?.sha, 40) }, build: UUID.test(env.CANDIDATE_BUILD_ID || '') ? env.CANDIDATE_BUILD_ID : '',
     runUrl: UUID.test(env.RUN_ID || '') ? `https://expo.dev/accounts/${app.owner}/projects/${app.slug}/workflows/${env.RUN_ID}` : '',
     pr: pr ? { number: pr.number, url: pr.url, title: text(pr.title, 160), cause: section(body, 'Cause'), change: section(body, 'Change') } : null,
-    claim: evidence.claim, failReason: evidence.failReason, error, before, checks, after, files, decisions: evidence.decisions, notChecked: evidence.notChecked, report: withoutData(markdown).slice(0, 20000),
+    claim: evidence.claim, failReason: evidence.failReason, error, before, checks, after, performance, files, decisions: evidence.decisions, notChecked: evidence.notChecked, report: withoutData(markdown).slice(0, 20000),
   };
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'bundle.json'), JSON.stringify(bundle, null, 2));
@@ -226,6 +332,7 @@ async function gather(dir) {
 const SOURCES = {
   rec: ['Recording', 'Taken from the simulator recording. No agent wrote it.'],
   obs: ['Observe', 'Read from Expo Observe when this page was built.'],
+  sim: ['Simulator', 'Measured by Expo Simulators during the session.'],
   git: ['Git', 'Read from the repository.'],
   agent: ['Agent', 'Written by an agent. Compare it with the recording.'],
 };
@@ -261,6 +368,94 @@ function patch(file) {
   return `<details class="file"${/^tests?\//.test(file.name) ? '' : ' open'}><summary><code>${esc(file.name)}</code><span class="plus">+${file.additions}</span><span class="minus">−${file.deletions}</span></summary><pre>${rows}</pre></details>`;
 }
 
+// ---------- charts: inline svg, no script ----------
+
+const amount = (value, unit) => (value === null || value === undefined ? '–' : unit === 'MB' ? `${value.toFixed(1)} MB` : `${Math.round(value)} ms`);
+
+// one dot for each launch, before above and after below, on one scale that starts at zero.
+function dots(before, after, unit, label) {
+  const W = 340, H = 66, L = 50, R = 10;
+  const max = Math.max(...before, ...after, 1) * 1.12;
+  const x = value => L + (value / max) * (W - L - R);
+  const lane = (values, y, kind, name) => {
+    const placed = [];
+    const marks = [...values].sort((a, b) => a - b).map(value => {
+      // a dot that would cover another one moves up or down a little.
+      let level = 0;
+      while (placed.some(p => p.level === level && Math.abs(p.x - x(value)) < 7.5)) level = level <= 0 ? 1 - level : -level;
+      placed.push({ x: x(value), level });
+      return `<circle class="dot-${kind}" cx="${x(value).toFixed(1)}" cy="${y + level * 5}" r="3.5"><title>${name}: ${amount(value, unit)}</title></circle>`;
+    }).join('');
+    const mid = values.length ? x(median(values)).toFixed(1) : null;
+    return `<text class="lane" x="0" y="${y + 3.5}">${name}</text>${mid ? `<line class="mid mid-${kind}" x1="${mid}" x2="${mid}" y1="${y - 11}" y2="${y + 11}"/>` : ''}${marks}`;
+  };
+  return `<svg class="dots" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}: ${before.length} launches before with a median of ${amount(median(before), unit)}, ${after.length} launches after with a median of ${amount(median(after), unit)}">
+    <line class="axis" x1="${L}" x2="${W - R}" y1="${H - 13}" y2="${H - 13}"/>
+    <text class="tick" x="${L}" y="${H - 2}">0</text><text class="tick" x="${W - R}" y="${H - 2}" text-anchor="end">${amount(max, unit)}</text>
+    ${lane(before, 14, 'before', 'Before')}${lane(after, 38, 'after', 'After')}
+  </svg>`;
+}
+
+// cpu or memory over time for the two sessions, on one axis, for the time that both cover.
+function lines(before, after, index, unit, label) {
+  const W = 360, H = 190, L = 34, R = 50, T = 18, B = 26;
+  const sides = [['before', before], ['after', after]].filter(([, u]) => u?.points?.length > 1);
+  if (!sides.length) return '';
+  const end = Math.min(...sides.map(([, u]) => u.points.at(-1)[0]), 90);
+  const cut = sides.map(([kind, u]) => [kind, u.points.filter(p => p[0] <= end), u.tapAt]);
+  const top = Math.max(20, Math.ceil(Math.max(...cut.flatMap(([, pts]) => pts.map(p => p[index]))) * 1.1 / 20) * 20);
+  const x = t => L + (t / end) * (W - L - R);
+  const y = v => T + (1 - v / top) * (H - T - B);
+  const show = v => `${unit === '%' ? Math.round(v) : v.toFixed(1)}${unit === '%' ? '%' : ' MB'}`;
+  const grid = [0, top / 2, top].map(v => `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="tick" x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`).join('');
+  const seconds = [];
+  for (let t = 0; t <= end; t += end > 45 ? 20 : 10) seconds.push(`<text class="tick" x="${x(t)}" y="${H - 8}" text-anchor="middle">${t} s</text>`);
+  // the names sit at the line ends. when the two ends are close, the names move apart.
+  const ends = cut.map(([kind, pts]) => ({ kind, at: y(pts.at(-1)[index]) }));
+  if (ends.length === 2 && Math.abs(ends[0].at - ends[1].at) < 13) { const mid = (ends[0].at + ends[1].at) / 2; const up = ends[0].at <= ends[1].at ? 0 : 1; ends[up].at = mid - 6.5; ends[1 - up].at = mid + 6.5; }
+  const hover = [];
+  for (let t = 0; t < end; t += 1) {
+    const near = pts => pts.reduce((a, p) => (Math.abs(p[0] - t - 0.5) < Math.abs(a[0] - t - 0.5) ? p : a));
+    hover.push(`<rect class="hit" x="${x(t)}" y="${T}" width="${x(t + 1) - x(t)}" height="${H - T - B}"><title>${t} s: ${cut.map(([kind, pts]) => `${kind} ${show(near(pts)[index])}`).join(', ')}</title></rect>`);
+  }
+  return `<svg class="lines" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)} from the app open, for ${Math.round(end)} seconds. ${cut.map(([kind, pts]) => `Highest ${kind}: ${show(Math.max(...pts.map(p => p[index])))}`).join('. ')}">
+    ${grid}${seconds.join('')}
+    ${cut.map(([kind, , tapAt]) => (tapAt !== null && tapAt <= end ? `<line class="tap tap-${kind}" x1="${x(tapAt)}" x2="${x(tapAt)}" y1="${T}" y2="${H - B}"/>` : '')).join('')}
+    ${cut.some(([, , tapAt]) => tapAt !== null && tapAt <= end) ? `<text class="tick" x="${x(Math.max(...cut.map(([, , tapAt]) => (tapAt !== null && tapAt <= end ? tapAt : 0))))}" y="${T - 6}" text-anchor="middle">first tap</text>` : ''}
+    ${cut.map(([kind, pts]) => `<path class="line-${kind}" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${x(p[0]).toFixed(1)} ${y(p[index]).toFixed(1)}`).join('')}"/>`).join('')}
+    ${ends.map(({ kind, at }) => `<text class="end end-${kind}" x="${W - R + 8}" y="${at + 3.5}">${kind === 'before' ? 'Before' : 'After'}</text>`).join('')}
+    ${hover.join('')}
+  </svg>`;
+}
+
+// the performance rows and one sentence for the verdict list and the pull request.
+export function performanceOf(b) {
+  const perf = b.performance;
+  if (!perf) return null;
+  const rows = PERF.map(m => {
+    const before = perf.before?.metrics?.[m.key] ?? [];
+    const after = perf.after?.metrics?.[m.key] ?? [];
+    const change = before.length && after.length ? Math.round((median(after) / median(before) - 1) * 100) : null;
+    return { ...m, before, after, change, state: judge(before, after, m.floor) };
+  });
+  const slower = rows.filter(r => r.state === 'slower');
+  const faster = rows.filter(r => r.state === 'faster');
+  const head = rows[0];
+  const count = head.before.length === head.after.length ? `${head.after.length} launches each` : `${head.before.length} launches before, ${head.after.length} after`;
+  const missing = !perf.after ? 'the fixed build was not measured'
+    : !perf.session ? 'no simulator session ran the launches'
+    : !perf.before ? 'no build of the commit before the fix was found, so only the fixed build has numbers'
+    : !head.before.length ? 'Expo Observe has no launch data from the build before the fix'
+    : !head.after.length ? 'Expo Observe has no launch data from the fixed build' : '';
+  const state = head.state === 'none' ? 'none' : slower.length ? 'slower' : 'fine';
+  const each = list => list.map(r => `${r.label.toLowerCase()} ${amount(median(r.before), r.unit)} before, ${amount(median(r.after), r.unit)} after`).join('; ');
+  const line = state === 'none' ? `Launch performance was not compared: ${missing || 'the launches were not measured'}.`
+    : state === 'slower' ? `Worse with the fix: ${each(slower)}. You decide if that is acceptable.`
+    : faster.length ? `Better with the fix: ${each(faster)}. No launch metric is worse, ${count}.`
+    : `No large change in launch performance: time to interactive ${amount(median(head.before), 'ms')} before, ${amount(median(head.after), 'ms')} after, ${count}.`;
+  return { rows, state, line };
+}
+
 // what no run of this workflow checks. the page adds these to the agent's own list.
 const ALWAYS_UNCHECKED = ['A physical device. Every check ran on a simulator.', 'The unit tests. The first agent ran them. This page did not run them again.'];
 
@@ -277,6 +472,11 @@ export function render(b) {
   const a = b.after;
   const afterState = !a ? 'unknown' : a.status === 'clear' ? 'ok' : a.status === 'seen' ? 'bad' : 'unknown';
   const otherEvents = a?.other?.reduce((sum, e) => sum + e.count, 0) ?? 0;
+  const perf = performanceOf(b);
+  const pair = [before?.usage, main?.session.usage];
+  const usageEnd = Math.min(...pair.filter(u => u?.points?.length > 1).map(u => u.points.at(-1)[0]), 90);
+  const peak = (usage, index) => (usage?.points?.length > 1 ? Math.max(...usage.points.filter(p => p[0] <= usageEnd).map(p => p[index])) : null);
+  const framesOf = data => [['slow frames', data?.slowFrames], ['frozen frames', data?.frozenFrames]].filter(([, list]) => list?.length).map(([name, list]) => `${name} ${median(list)}`).join(', ');
 
   const ledger = [
     before
@@ -287,6 +487,7 @@ export function render(b) {
     a ? [afterState, afterState === 'ok' ? `Expo Observe got ${otherEvents} ${otherEvents === 1 ? 'event' : 'events'} from the fixed build, and 0 of this error.`
         : afterState === 'bad' ? `Expo Observe got this error ${a.errors} ${a.errors === 1 ? 'time' : 'times'} from the fixed build.`
         : 'Expo Observe did not confirm it: no data from the fixed build arrived in time.', 'obs', '#observe'] : null,
+    perf ? [perf.state === 'fine' ? 'ok' : 'unknown', perf.line, perf.state === 'none' ? 'sim' : 'obs', '#performance'] : null,
     ['unknown', `${unchecked} things were not checked. Read them before you approve.`, 'agent', '#limits'],
   ].filter(Boolean);
 
@@ -375,6 +576,28 @@ ${e ? `<section id="observe">
   </div>
 </section>` : ''}
 
+${perf || pair.some(Boolean) ? `<section id="performance">
+  <h2>Performance, before and after</h2>
+  ${perf ? `<p class="sub">${b.performance.before ? 'A script with no agent ran the two builds on one Expo Simulators device, in turns: before, after, before, after.' : 'A script with no agent launched the fixed build again and again on one Expo Simulators device.'} Expo Observe measured each launch. The first launch after each install is not counted.</p>
+  ${perf.state === 'none' ? `<p class="perf-none">${mark('unknown')}<span>${perf.line}</span></p>` : ''}
+  ${perf.rows.some(r => r.before.length || r.after.length) ? `<div class="perf">${perf.rows.filter(r => r.before.length || r.after.length).map(r => `<div class="perf-row">
+    <h3>${esc(r.label)} ${src(r.source)}</h3>
+    <dl>
+      <div><dt>Before</dt><dd>${amount(median(r.before), r.unit)}</dd></div>
+      <div><dt>After</dt><dd>${amount(median(r.after), r.unit)}</dd></div>
+      <div><dt>Change</dt><dd>${r.state === 'none' ? '–' : `<span class="chip chip-${r.state}">${r.unit === 'MB' ? { slower: 'higher', faster: 'lower', same: 'same' }[r.state] : r.state}</span>${r.change === null ? '' : ` ${r.change > 0 ? '+' : r.change < 0 ? '−' : ''}${Math.abs(r.change)}%`}`}</dd></div>
+    </dl>
+    ${dots(r.before, r.after, r.unit, r.label)}
+  </div>`).join('')}</div>
+  <p class="quiet perf-key"><span><i class="key-dot key-before"></i>one launch before</span><span><i class="key-dot key-after"></i>one launch after</span><span><i class="key-mid"></i>median</span><span>The numbers are medians. A change counts only when it is more than 20% and more than 50 ms (10 MB for memory). A few launches on a shared simulator find a large change, not a small one.</span></p>
+  <p class="quiet">${b.performance.session ? `${b.performance.before ? `${b.performance.before.launches} launches before, ${b.performance.after?.launches ?? 0} after` : `${b.performance.after?.launches ?? 0} launches`}${b.performance.session.device ? `, on one ${esc(b.performance.session.device)}` : ''}${b.performance.session.url ? ` (<a href="${esc(b.performance.session.url)}">session on expo.dev</a>)` : ''}.${b.performance.before ? ' The two builds share one device because two simulator machines give different launch times for the same app.' : ''}` : ''}${framesOf(b.performance.after) ? ` Frames at launch, median: ${[framesOf(b.performance.before) && `${framesOf(b.performance.before)} before`, `${framesOf(b.performance.after)} after`].filter(Boolean).join('; ')}.` : ''}</p>` : ''}` : ''}
+  ${pair.some(u => u?.points?.length > 1) ? `<div class="usage">
+    <header><h3>The app during the failing steps ${src('sim')}</h3><p class="quiet">CPU and memory of the app in the two sessions of "Before and after", one sample each second, from the app open${pair.every(u => u?.points?.length > 1) ? ' to the end of the shorter session' : ''}.</p></header>
+    <figure><figcaption>CPU, percent of one core</figcaption>${lines(pair[0], pair[1], 1, '%', 'CPU of the app')}<p class="quiet">Highest: ${[['before', pair[0]], ['after', pair[1]]].filter(([, u]) => peak(u, 1) !== null).map(([name, u]) => `${Math.round(peak(u, 1))}% ${name}`).join(', ')}.</p></figure>
+    <figure><figcaption>Memory, MB</figcaption>${lines(pair[0], pair[1], 2, 'MB', 'Memory of the app')}<p class="quiet">Highest: ${[['before', pair[0]], ['after', pair[1]]].filter(([, u]) => peak(u, 2) !== null).map(([name, u]) => `${peak(u, 2).toFixed(1)} MB ${name}`).join(', ')}.</p></figure>
+  </div>` : ''}
+</section>` : ''}
+
 <section id="checks">
   <h2>Every check, step by step</h2>
   <p class="sub">Each picture is a frame of the recording, taken after the step. A ring shows where the next tap lands. The grey line is what the device tool recorded. The line below it is the agent's note.</p>
@@ -425,9 +648,9 @@ ${e ? `<section id="observe">
 }
 
 const CSS = `
-:root{--paper:#f4f1ea;--card:#fbfaf6;--ink:#17160f;--soft:#5d5a4e;--line:#d9d4c5;--ok:#0e6b3c;--ok-wash:#dcebdf;--bad:#a8281c;--bad-wash:#f3dcd6;--unk:#8a5a00;--unk-wash:#f1e5c8;--accent:var(--ok);
+:root{--paper:#f4f1ea;--card:#fbfaf6;--ink:#17160f;--soft:#5d5a4e;--line:#d9d4c5;--ok:#0e6b3c;--ok-wash:#dcebdf;--bad:#a8281c;--bad-wash:#f3dcd6;--unk:#8a5a00;--unk-wash:#f1e5c8;--accent:var(--ok);--data:#257de0;--rest:#6f6b5e;
   --serif:"Newsreader",Georgia,serif;--sans:"IBM Plex Sans",system-ui,sans-serif;--mono:"IBM Plex Mono",ui-monospace,Menlo,monospace}
-@media (prefers-color-scheme:dark){:root{--paper:#14140f;--card:#1c1b15;--ink:#efece1;--soft:#a5a190;--line:#34322a;--ok:#6fcf97;--ok-wash:#17301f;--bad:#f08a7c;--bad-wash:#3a1c17;--unk:#e0b354;--unk-wash:#33290f}}
+@media (prefers-color-scheme:dark){:root{--paper:#14140f;--card:#1c1b15;--ink:#efece1;--soft:#a5a190;--line:#34322a;--ok:#6fcf97;--ok-wash:#17301f;--bad:#f08a7c;--bad-wash:#3a1c17;--unk:#e0b354;--unk-wash:#33290f;--data:#338ced;--rest:#8d8979}}
 .is-fail{--accent:var(--bad)}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
@@ -507,6 +730,37 @@ dd{margin:0;font-weight:500}
 .step-n time{color:var(--soft)}
 .step-rec{font:400 12px/1.35 var(--mono);color:var(--soft)}
 .step-note{font-size:13.5px;line-height:1.35}
+.perf{border-top:1px solid var(--ink);margin-top:4px}
+.perf-row{display:grid;grid-template-columns:minmax(200px,.9fr) auto minmax(300px,1.25fr);gap:10px 32px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line)}
+.perf-row h3{font-weight:500;font-size:16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.perf-row dl{display:grid;grid-template-columns:repeat(2,92px) 118px;gap:14px;margin:0}
+.perf-row dt{font:500 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--soft)}
+.perf-row dd{margin:2px 0 0;font:500 17px/1.3 var(--mono);white-space:nowrap}
+.perf-row dd:has(.chip){font-size:13px;color:var(--soft)}
+.chip{display:inline-block;font:500 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;padding:5px 7px 4px;border-radius:4px;background:var(--line);color:var(--ink);vertical-align:1px}
+.chip-faster{background:var(--ok-wash);color:var(--ok)}.chip-slower{background:var(--unk-wash);color:var(--unk)}
+.perf-none{display:flex;gap:12px;align-items:center;margin:0 0 18px}
+.perf-key{display:flex;gap:6px 18px;flex-wrap:wrap;align-items:center;margin:14px 0 6px}.perf-key span:last-child{flex-basis:100%;max-width:86ch}
+.key-dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.key-before{border:1.5px solid var(--rest)}.key-after{background:var(--data)}
+.key-mid{display:inline-block;width:0;height:14px;border-left:1.5px solid var(--ink);margin-right:8px;vertical-align:-3px}
+svg.dots,svg.lines{display:block;width:100%;height:auto;overflow:visible}
+.lane,.tick,.end{font-family:var(--mono);fill:var(--soft)}
+.lane{font-size:9px;letter-spacing:.08em;text-transform:uppercase}.tick{font-size:9px}
+.axis,.grid{stroke:var(--line);stroke-width:1}
+.dot-before{fill:var(--paper);stroke:var(--rest);stroke-width:1.5}
+.dot-after{fill:var(--data);stroke:var(--paper);stroke-width:1.5}
+.mid{stroke-width:1.5}.mid-before{stroke:var(--rest);stroke-dasharray:2 2}.mid-after{stroke:var(--data)}
+.usage{display:grid;grid-template-columns:1fr 1fr;gap:8px 36px;margin-top:34px}
+.usage header{grid-column:1/-1}.usage header h3{margin-bottom:4px}
+.usage figure{margin:8px 0 0;padding:16px 16px 12px;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+.usage figcaption{font:500 11px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--soft);margin-bottom:6px}
+.usage figure p{margin-top:8px}
+.line-before,.line-after{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.line-before{stroke:var(--rest);stroke-dasharray:5 4}.line-after{stroke:var(--data)}
+.tap{stroke-width:1;stroke-dasharray:2 3}.tap-before{stroke:var(--rest)}.tap-after{stroke:var(--data)}
+.end{font-size:10px;font-weight:500}.end-after{fill:var(--ink)}
+.hit{fill:transparent}.hit:hover{fill:var(--ink);fill-opacity:.06}
 .loose{border-left:2px solid var(--line);padding:2px 0 2px 16px;margin:14px 0 0;max-width:74ch}
 .loose p{margin:0 0 6px;color:var(--soft);font-size:14px}
 .loose ol{margin:0;padding-left:20px;font-size:14px;line-height:1.5}
@@ -534,6 +788,7 @@ footer{margin-top:60px;padding-block:22px 46px;border-top:1px solid var(--line);
   .ledger a{grid-template-columns:24px 1fr;font-size:16px}.ledger .src{grid-column:2;justify-self:start}
   .compare{grid-template-columns:1fr 1fr;gap:12px}.versus{display:none}.side{padding:12px;border-radius:16px}.side b{font-size:21px}
   .phone{border-width:4px;border-radius:20px}
+  .perf-row{grid-template-columns:1fr;gap:10px}.usage{grid-template-columns:1fr}
   .observe,.limits,.claim{grid-template-columns:1fr}.card dl{grid-template-columns:repeat(2,auto)}
   .meta{margin-left:0;width:100%}
 }
@@ -564,6 +819,7 @@ export function describe(b, url) {
     '',
     ...b.checks.map(c => `- ${c.result === 'PASS' ? '✅' : '❌'} **${c.title.replace(/[|*_`<>\[\]]/g, '')}**`),
     ...(observe ? ['', observe] : []),
+    ...(performanceOf(b) && performanceOf(b).state !== 'none' ? ['', performanceOf(b).line] : []),
     '', `Not checked: ${b.notChecked.length + ALWAYS_UNCHECKED.length} things. The page lists them.`,
     '',
     pass ? 'A second agent ran this on Expo Simulators. It did not see the first agent\'s conclusion.'

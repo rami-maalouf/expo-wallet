@@ -57,15 +57,31 @@ jobs:
            Upload evidence.md with the name "evidence" and verdict.txt with the name "verdict", using sandbox_artifact_create. Wait until both uploads finish.
         6. Stop every simulator and the sandbox before you finish. Do not push, comment, build or publish anything.
 
+  measure:
+    name: Measure launch performance before and after the fix
+    needs: [candidate]
+    environment: production
+    env:
+      CANDIDATE_SHA: ${{ needs.candidate.outputs.git_commit_hash }}
+      CANDIDATE_BUILD_ID: ${{ needs.candidate.outputs.build_id }}
+    outputs:
+      data: ${{ steps.launches.outputs.data }}
+    steps:
+      - uses: eas/checkout
+      - run: command -v gh >/dev/null || (sudo apt-get update && sudo apt-get install -y gh)
+      - id: launches
+        run: bash scripts/agent/observe-measure.sh
+
   gate:
     name: Build the proof page and check the verdict
-    needs: [candidate, verify]
+    needs: [candidate, verify, measure]
     environment: production
     env:
       EVENT_ID: ${{ inputs.event_id }}
       RUN_ID: ${{ workflow.id }}
       CANDIDATE_SHA: ${{ needs.candidate.outputs.git_commit_hash }}
       CANDIDATE_BUILD_ID: ${{ needs.candidate.outputs.build_id }}
+      MEASURE_DATA: ${{ needs.measure.outputs.data }}
     steps:
       - uses: eas/checkout
       - uses: eas/download_sandbox_artifact
