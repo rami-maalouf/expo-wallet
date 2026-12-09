@@ -55,7 +55,7 @@ test.each([
   ["issue", "expo-bot-issue", ""],
 ])("%s dispatch agrees with the inputs declared by its EAS workflow", async (mode, workflow, instruction) => {
   const output = script("dispatch", [], {
-    MODE: mode, ISSUE_NUMBER: "17", ACTOR: "reviewer", BASE_BRANCH: "main", INSTRUCTION: instruction,
+    MODE: mode, ISSUE_NUMBER: "17", ACTOR: "reviewer", BASE_BRANCH: "main", BASE_SHA: base, INSTRUCTION: instruction,
   });
   const file = `.eas/workflows/${workflow}.yml`;
   const command = output.split("\n").find(line => line.includes(`workflow:run ${file} `));
