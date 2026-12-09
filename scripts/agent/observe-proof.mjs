@@ -61,7 +61,7 @@ export function readEvidence(markdown = '') {
     }));
   }
   if (checks.length && !checks.some(c => c.repeatsFailure)) checks[0].repeatsFailure = true;
-  return { claim: text(data.claim, 240), checks, decisions: list(data.decisions), notChecked: list(data.not_checked) };
+  return { claim: text(data.claim, 240), failReason: text(data.fail_reason, 300), checks, decisions: list(data.decisions), notChecked: list(data.not_checked) };
 }
 
 // ---------- one session: the recorded steps, a frame for each, and a short clip ----------
@@ -71,23 +71,29 @@ export function readEvidence(markdown = '') {
 export function stepsOf(session, notes = []) {
   const all = Array.isArray(session.timeline) ? session.timeline : [];
   const open = all.findIndex(t => t.kind === 'open');
-  const actions = all.slice(Math.max(0, open)).filter(t => t.kind !== 'screenshot' && t.outcome !== 'failure');
+  // only an action that can change the screen is a step. a wait or a screen read is not.
+  const acts = new Set(['open', 'tap', 'type', 'swipe', 'scroll', 'longpress', 'key', 'back']);
+  const actions = all.slice(Math.max(0, open)).filter(t => acts.has(t.kind) && t.outcome !== 'failure');
   const shots = all.filter(t => t.kind === 'screenshot' && t.outcome === 'success');
   const points = (session.recording?.width || 1206) / 3;
   const ratio = (session.recording?.height || 2622) / (session.recording?.width || 1206);
+  // the agent writes one note for each action, and sometimes one for the open too.
+  // a note goes on a frame only when the counts agree. a note on the wrong frame reads as a false statement.
+  const shift = notes.length === actions.length ? 0 : notes.length === actions.length - 1 ? 1 : null;
   return actions.map((action, i) => {
     const next = actions[i + 1];
     const lastShot = shots.filter(s => s.offsetMs > action.offsetMs).at(-1);
     const at = next ? next.offsetMs - 150 : lastShot ? lastShot.offsetMs + 100 : action.offsetMs + (action.durationMs || 0) + 1500;
     const raw = text(action.targetLabel, 80);
-    const named = raw && !/^\(\s*\d+\s*,\s*\d+\s*\)$/.test(raw);
+    // coordinates and element refs such as @e7 are not names a person can read.
+    const named = raw && !/^\(\s*\d+\s*,\s*\d+\s*\)$/.test(raw) && !raw.startsWith('@');
     const label = raw.replace(/^[a-z]+~?=/i, '').replace(/^["']|["']$/g, '').slice(0, 60);
     const recorded = action.kind === 'open' ? 'Open the app'
-      : action.kind === 'tap' ? (named ? `Tap "${label}"` : `Tap at (${action.x}, ${action.y})`)
+      : action.kind === 'tap' ? (named ? `Tap "${label}"` : Number.isFinite(action.x) ? `Tap at (${action.x}, ${action.y})` : 'Tap')
       : action.kind === 'type' ? 'Type text' : text(action.label, 60) || action.kind;
     const tap = next?.kind === 'tap' && Number.isFinite(next.x) && Number.isFinite(next.y)
       ? { x: next.x / points, y: next.y / (points * ratio) } : null;
-    return { at, startMs: action.offsetMs, recorded, named: Boolean(named) || action.kind === 'open', note: action.kind === 'open' ? '' : text(notes[i - 1], 160), nextTap: tap };
+    return { at, startMs: action.offsetMs, recorded, named: Boolean(named) || action.kind === 'open', note: shift === null ? '' : text(notes[i - shift], 160), nextTap: tap };
   });
 }
 
@@ -115,6 +121,8 @@ function collectSession(id, dir, tag, notes) {
       run('ffmpeg', ['-v', 'error', '-y', '-ss', at.toFixed(2), '-i', video, '-frames:v', '1', '-vf', 'scale=540:-2', '-q:v', '5', join(site, file)]);
       return { ...step, at: Math.round(at * 1000), image: file };
     });
+    // notes that match no frame are still shown, as a plain list under the frames.
+    if (!out.steps.some(step => step.note)) out.looseNotes = list(notes, 12, 160);
     // the clip starts just before the first action after launch, so nobody watches a boot screen.
     const first = out.steps[1]?.startMs ?? out.steps[0]?.at ?? 0;
     const from = Math.max(0, first - 2000) / 1000;
@@ -206,7 +214,7 @@ async function gather(dir) {
     commit: { sha, base: text(compare?.merge_base_commit?.sha, 40) }, build: UUID.test(env.CANDIDATE_BUILD_ID || '') ? env.CANDIDATE_BUILD_ID : '',
     runUrl: UUID.test(env.RUN_ID || '') ? `https://expo.dev/accounts/${app.owner}/projects/${app.slug}/workflows/${env.RUN_ID}` : '',
     pr: pr ? { number: pr.number, url: pr.url, title: text(pr.title, 160), cause: section(body, 'Cause'), change: section(body, 'Change') } : null,
-    claim: evidence.claim, error, before, checks, after, files, decisions: evidence.decisions, notChecked: evidence.notChecked, report: withoutData(markdown).slice(0, 20000),
+    claim: evidence.claim, failReason: evidence.failReason, error, before, checks, after, files, decisions: evidence.decisions, notChecked: evidence.notChecked, report: withoutData(markdown).slice(0, 20000),
   };
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'bundle.json'), JSON.stringify(bundle, null, 2));
@@ -242,7 +250,7 @@ function filmstrip(session) {
     <span class="step-n">${i + 1}<time>${clock(step.at)}</time></span>
     <span class="step-rec">${esc(step.recorded)}</span>
     ${step.note ? `<span class="step-note">${esc(step.note)}</span>` : ''}
-  </li>`).join('')}</ol>`;
+  </li>`).join('')}</ol>${session.looseNotes?.length ? `<div class="loose"><p>The agent's notes for this session ${src('agent')}. Their number does not match the recorded steps, so they are not put on the frames.</p><ol>${session.looseNotes.map(note => `<li>${esc(note)}</li>`).join('')}</ol></div>` : ''}`;
 }
 
 function patch(file) {
@@ -278,6 +286,12 @@ export function render(b) {
     b.notChecked.length ? ['unknown', `${b.notChecked.length} ${b.notChecked.length === 1 ? 'thing was' : 'things were'} not checked. Read them before you approve.`, 'agent', '#limits'] : null,
   ].filter(Boolean);
 
+  // a failure always says why: the recorded facts first, then the agent's own reason.
+  const whyFailed = pass ? '' : afterState === 'bad' ? `Expo Observe got this error from the fixed build. ${src('obs')}`
+    : !b.checks.length ? 'The second agent gave no check that this page can show.'
+    : b.checks.some(c => c.result !== 'PASS') ? `${b.checks.length - passed} of ${b.checks.length} checks did not pass. ${src('agent')}`
+    : b.failReason ? `${esc(b.failReason)} ${src('agent')}`
+    : 'Every check passed, but the second agent wrote FAIL and gave no reason. Read its full report below.';
   const e = b.error;
   const title = `${pass ? 'PASS' : 'FAIL'} · ${b.pr ? `PR #${b.pr.number}` : short(b.commit.sha)} · ${b.app.name}`;
   return `<!doctype html>
@@ -299,11 +313,12 @@ export function render(b) {
 </header>
 <main>
 <section class="hero">
-  <div class="stamp" aria-hidden="true"><span>${pass ? 'Pass' : 'Fail'}</span><small>${passed} of ${b.checks.length} checks</small></div>
+  <div class="stamp" aria-hidden="true"><span>${pass ? 'Pass' : 'Fail'}</span><small>${passed} of ${b.checks.length} passed</small></div>
   <div>
     <p class="kicker">${e ? `${esc(e.type)} in ${esc(e.environment)} · version ${esc(e.appVersion)}` : 'Observe error'}</p>
     <h1>${pass ? 'This fix passed every check.' : 'This fix did not pass.'}</h1>
     ${b.claim ? `<p class="lede">${esc(b.claim)} ${src('agent')}</p>` : ''}
+    ${whyFailed ? `<p class="why"><b>Why:</b> ${whyFailed}</p>` : ''}
     <p class="who">A second agent ran the fixed build on Expo Simulators. It did not see the first agent's conclusion. ${b.verdict !== b.statedVerdict ? '<strong>The agent said PASS, but the recorded facts on this page do not support it.</strong>' : ''}</p>
   </div>
 </section>
@@ -432,6 +447,7 @@ h3{font:600 16px/1.3 var(--sans);margin:0}
 .kicker{margin:10px 0 6px;font:500 12px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--soft)}
 .lede{font:400 21px/1.4 var(--serif);margin:0 0 12px;max-width:44ch}
 .who{color:var(--soft);margin:0;max-width:62ch}
+.why{margin:0 0 12px;padding:12px 16px;border-left:3px solid var(--bad);background:var(--bad-wash);max-width:62ch;border-radius:0 8px 8px 0}
 .who strong{color:var(--bad);font-weight:600}
 .stamp{width:132px;height:132px;border:3px solid var(--accent);border-radius:50%;color:var(--accent);display:grid;place-content:center;text-align:center;transform:rotate(-8deg);margin-top:6px;outline:1px solid var(--accent);outline-offset:5px}
 .stamp span{font:500 34px/1 var(--serif);text-transform:uppercase;letter-spacing:.06em}
@@ -488,6 +504,9 @@ dd{margin:0;font-weight:500}
 .step-n time{color:var(--soft)}
 .step-rec{font:400 12px/1.35 var(--mono);color:var(--soft)}
 .step-note{font-size:13.5px;line-height:1.35}
+.loose{border-left:2px solid var(--line);padding:2px 0 2px 16px;margin:14px 0 0;max-width:74ch}
+.loose p{margin:0 0 6px;color:var(--soft);font-size:14px}
+.loose ol{margin:0;padding-left:20px;font-size:14px;line-height:1.5}
 .links{display:flex;gap:10px 22px;flex-wrap:wrap;margin:14px 0 0;font-size:14px}
 .said{border-left:2px solid var(--line);padding:2px 0 2px 16px;margin:0 0 20px;max-width:74ch}
 .said h3{margin-bottom:6px}.said p{margin:0;color:var(--soft)}
@@ -544,7 +563,8 @@ export function describe(b, url) {
     ...(observe ? ['', observe] : []),
     ...(b.notChecked.length ? ['', `Not checked: ${b.notChecked.length} ${b.notChecked.length === 1 ? 'thing' : 'things'}. The page lists ${b.notChecked.length === 1 ? 'it' : 'them'}.`] : []),
     '',
-    pass ? 'A second agent ran this on Expo Simulators. It did not see the first agent\'s conclusion.' : 'Do not merge this fix as it is.',
+    pass ? 'A second agent ran this on Expo Simulators. It did not see the first agent\'s conclusion.'
+      : `Do not merge this fix as it is.${b.failReason && b.checks.every(c => c.result === 'PASS') && b.after?.status !== 'seen' ? ` Why: ${b.failReason.replace(/[|*_`<>\[\]]/g, '')}` : ' The page says why.'}`,
   ].join('\n');
 }
 
