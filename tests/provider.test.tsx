@@ -3,7 +3,8 @@ import { act, create, type ReactTestRenderer } from "react-test-renderer";
 import type { useIssuer as IssuerHook } from "../lib/issuer";
 
 const reportError = mock(() => {});
-mock.module("expo-observe", () => ({ Observe: { reportError, logEvent: () => {} } }));
+const logEvent = mock((_name: string) => {});
+mock.module("expo-observe", () => ({ Observe: { reportError, logEvent } }));
 
 const records = new Map<string, string>();
 let unavailable = false;
@@ -34,6 +35,7 @@ beforeEach(async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   records.clear();
   reportError.mockClear();
+  logEvent.mockClear();
   unavailable = false;
   await act(async () => { tree = create(<IssuerProvider><Observer /></IssuerProvider>); });
 });
@@ -64,5 +66,17 @@ test("reset cancels a pending freeze and rearms the rejected request", async () 
   await act(() => state.change(true));
   expect(state.frozen).toBe(false);
   expect(state.error).toContain("still enabled");
-  expect(reportError).toHaveBeenCalledTimes(1);
+  expect(reportError).not.toHaveBeenCalled();
+  expect(logEvent).toHaveBeenCalledWith("card.freeze_rejected");
+});
+
+test("a rejected freeze is not reported as an error and the retry succeeds", async () => {
+  await act(() => state.change(true));
+  expect(state.frozen).toBe(false);
+  expect(state.error).toContain("still enabled");
+  expect(reportError).not.toHaveBeenCalled();
+  await act(() => state.change(true));
+  expect(state.frozen).toBe(true);
+  expect(state.error).toBeNull();
+  expect(reportError).not.toHaveBeenCalled();
 });

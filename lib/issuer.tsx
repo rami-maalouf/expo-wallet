@@ -74,7 +74,8 @@ export function IssuerProvider({ children }: PropsWithChildren) {
       if (operation !== generation.current) return;
       if (desired) Observe.logEvent('card.freeze_requested');
       const result = issuer.change(desired, scenario() === 'card');
-      if (!result.confirmed) Observe.reportError(new Error('Issuer rejected card freeze'));
+      // a definite issuer rejection is shown to the person and retryable, so it is an event, not an error.
+      if (!result.confirmed) Observe.logEvent('card.freeze_rejected');
       setFrozen(result.frozen);
       if (!result.confirmed && feedback === feedbackId.current) {
         setRequestError("We couldn’t freeze your card. Purchases are still enabled.");
