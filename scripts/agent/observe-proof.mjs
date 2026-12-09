@@ -61,7 +61,7 @@ export function readEvidence(markdown = '') {
     }));
   }
   if (checks.length && !checks.some(c => c.repeatsFailure)) checks[0].repeatsFailure = true;
-  return { claim: text(data.claim, 240), checks, decisions: list(data.decisions), notChecked: list(data.not_checked) };
+  return { claim: text(data.claim, 240), failReason: text(data.fail_reason, 300), checks, decisions: list(data.decisions), notChecked: list(data.not_checked) };
 }
 
 // ---------- one session: the recorded steps, a frame for each, and a short clip ----------
@@ -206,7 +206,7 @@ async function gather(dir) {
     commit: { sha, base: text(compare?.merge_base_commit?.sha, 40) }, build: UUID.test(env.CANDIDATE_BUILD_ID || '') ? env.CANDIDATE_BUILD_ID : '',
     runUrl: UUID.test(env.RUN_ID || '') ? `https://expo.dev/accounts/${app.owner}/projects/${app.slug}/workflows/${env.RUN_ID}` : '',
     pr: pr ? { number: pr.number, url: pr.url, title: text(pr.title, 160), cause: section(body, 'Cause'), change: section(body, 'Change') } : null,
-    claim: evidence.claim, error, before, checks, after, files, decisions: evidence.decisions, notChecked: evidence.notChecked, report: withoutData(markdown).slice(0, 20000),
+    claim: evidence.claim, failReason: evidence.failReason, error, before, checks, after, files, decisions: evidence.decisions, notChecked: evidence.notChecked, report: withoutData(markdown).slice(0, 20000),
   };
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'bundle.json'), JSON.stringify(bundle, null, 2));
@@ -278,6 +278,12 @@ export function render(b) {
     b.notChecked.length ? ['unknown', `${b.notChecked.length} ${b.notChecked.length === 1 ? 'thing was' : 'things were'} not checked. Read them before you approve.`, 'agent', '#limits'] : null,
   ].filter(Boolean);
 
+  // a failure always says why: the recorded facts first, then the agent's own reason.
+  const whyFailed = pass ? '' : afterState === 'bad' ? `Expo Observe got this error from the fixed build. ${src('obs')}`
+    : !b.checks.length ? 'The second agent gave no check that this page can show.'
+    : b.checks.some(c => c.result !== 'PASS') ? `${b.checks.length - passed} of ${b.checks.length} checks did not pass. ${src('agent')}`
+    : b.failReason ? `${esc(b.failReason)} ${src('agent')}`
+    : 'Every check passed, but the second agent wrote FAIL and gave no reason. Read its full report below.';
   const e = b.error;
   const title = `${pass ? 'PASS' : 'FAIL'} · ${b.pr ? `PR #${b.pr.number}` : short(b.commit.sha)} · ${b.app.name}`;
   return `<!doctype html>
@@ -304,6 +310,7 @@ export function render(b) {
     <p class="kicker">${e ? `${esc(e.type)} in ${esc(e.environment)} · version ${esc(e.appVersion)}` : 'Observe error'}</p>
     <h1>${pass ? 'This fix passed every check.' : 'This fix did not pass.'}</h1>
     ${b.claim ? `<p class="lede">${esc(b.claim)} ${src('agent')}</p>` : ''}
+    ${whyFailed ? `<p class="why"><b>Why:</b> ${whyFailed}</p>` : ''}
     <p class="who">A second agent ran the fixed build on Expo Simulators. It did not see the first agent's conclusion. ${b.verdict !== b.statedVerdict ? '<strong>The agent said PASS, but the recorded facts on this page do not support it.</strong>' : ''}</p>
   </div>
 </section>
@@ -432,6 +439,7 @@ h3{font:600 16px/1.3 var(--sans);margin:0}
 .kicker{margin:10px 0 6px;font:500 12px var(--mono);text-transform:uppercase;letter-spacing:.1em;color:var(--soft)}
 .lede{font:400 21px/1.4 var(--serif);margin:0 0 12px;max-width:44ch}
 .who{color:var(--soft);margin:0;max-width:62ch}
+.why{margin:0 0 12px;padding:12px 16px;border-left:3px solid var(--bad);background:var(--bad-wash);max-width:62ch;border-radius:0 8px 8px 0}
 .who strong{color:var(--bad);font-weight:600}
 .stamp{width:132px;height:132px;border:3px solid var(--accent);border-radius:50%;color:var(--accent);display:grid;place-content:center;text-align:center;transform:rotate(-8deg);margin-top:6px;outline:1px solid var(--accent);outline-offset:5px}
 .stamp span{font:500 34px/1 var(--serif);text-transform:uppercase;letter-spacing:.06em}
@@ -544,7 +552,8 @@ export function describe(b, url) {
     ...(observe ? ['', observe] : []),
     ...(b.notChecked.length ? ['', `Not checked: ${b.notChecked.length} ${b.notChecked.length === 1 ? 'thing' : 'things'}. The page lists ${b.notChecked.length === 1 ? 'it' : 'them'}.`] : []),
     '',
-    pass ? 'A second agent ran this on Expo Simulators. It did not see the first agent\'s conclusion.' : 'Do not merge this fix as it is.',
+    pass ? 'A second agent ran this on Expo Simulators. It did not see the first agent\'s conclusion.'
+      : `Do not merge this fix as it is.${b.failReason && b.checks.every(c => c.result === 'PASS') && b.after?.status !== 'seen' ? ` Why: ${b.failReason.replace(/[|*_`<>\[\]]/g, '')}` : ' The page says why.'}`,
   ].join('\n');
 }
 

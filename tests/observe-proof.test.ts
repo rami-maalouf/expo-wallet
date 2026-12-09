@@ -71,6 +71,10 @@ test('a verdict that the recorded facts do not support is shown as a failure', (
   expect(html).toContain('This fix did not pass.');
   expect(html).toContain('The agent said PASS, but the recorded facts on this page do not support it.');
   expect(html).toContain('is-fail');
+  expect(html).toContain('Expo Observe got this error from the fixed build.');
+  // every check passed, so the agent's own reason is the one to show.
+  const stated = render(bundle({ verdict: 'FAIL', statedVerdict: 'FAIL', failReason: 'A step could not run <here>.' }));
+  expect(stated).toContain('<b>Why:</b> A step could not run &lt;here&gt;.');
 });
 
 test('zero errors without any other event from the fixed build is not a confirmation', () => {

@@ -45,10 +45,11 @@ jobs:
            - Tap an element by its visible label when the tool can do that, not by coordinates. The page shows the label that the tool recorded.
            - After each tap or typing, wait until the screen is still before the next action.
            - Take a screenshot of each result.
-           - At the end of each session, press the home button, wait 15 seconds, then stop the simulator. The app sends its data to Expo Observe when it goes to the background, and the next job asks Observe if this build still reports the error.
+           - At the end of each session, wait 15 seconds before you stop the simulator. This build sends its data to Expo Observe every 5 seconds, and the next job asks Observe if this build still reports the error.
         5. Create one Linux sandbox without a project. In it, write evidence.md with the steps, the expected and the actual result for each check, and the simulator session IDs. For each simulator session, add one line that is exactly "Simulator session: <session ID>".
            End evidence.md with a section "## Data" that holds one fenced json block. The next job builds the proof page from it, so use these exact keys:
            {"claim": "<one sentence: what a person can do now that failed before>",
+            "fail_reason": "<one sentence that says why the verdict is FAIL. Empty when the verdict is PASS>",
             "checks": [{"title": "<3 to 5 words>", "session": "<session ID>", "repeats_failure": <true for the check that repeats the failing steps, else false>, "result": "PASS" or "FAIL", "expected": "<one or two sentences>", "actual": "<what you saw, with the exact values on screen>", "notes": ["<one short sentence for each tap or typing action of that session, in order: what you did and what the screen showed after it>"]}],
             "decisions": ["<a behavior of the fixed app that is a product choice, not a fact, for example a default value that the fix invents. Empty if none>"],
             "not_checked": ["<a thing that matters and that you did not check, for example another platform or a path you had no time for>"]}
