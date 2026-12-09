@@ -21,6 +21,8 @@ function bundle(over: Record<string, unknown> = {}) {
       { kind: 'screenshot', offsetMs: 24700, durationMs: 400, outcome: 'success' },
       { kind: 'tap', offsetMs: 26800, durationMs: 260, outcome: 'success', x: 201, y: 437, targetLabel: 'label="Savings"' },
       { kind: 'type', offsetMs: 27500, outcome: 'failure' },
+      { kind: 'wait', offsetMs: 27900, outcome: 'success' },
+      { kind: 'describe', offsetMs: 28000, outcome: 'success' },
       { kind: 'screenshot', offsetMs: 28800, durationMs: 300, outcome: 'success' },
     ],
   }, evidence.checks[0].notes).map((step: object, i: number) => ({ ...step, image: `check1-${i + 1}.jpg` }));
@@ -55,6 +57,9 @@ test('steps start when the app opens, skip failed actions, and mark the next tap
   expect(tap.recorded).toBe('Tap "Savings"');
   expect(tap.note).toBe('Tap Savings.');
   expect(tap.at).toBe(28900);
+  const ref = stepsOf({ timeline: [{ kind: 'open', offsetMs: 0, outcome: 'success' }, { kind: 'tap', offsetMs: 900, outcome: 'success', x: 173, y: 156, targetLabel: '@e7' }] }, ['Tap Savings.']);
+  expect(ref[1].recorded).toBe('Tap at (173, 156)');
+  expect(ref[1].named).toBe(false);
 });
 
 test('the page escapes every text an agent wrote', () => {

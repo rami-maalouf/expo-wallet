@@ -71,7 +71,9 @@ export function readEvidence(markdown = '') {
 export function stepsOf(session, notes = []) {
   const all = Array.isArray(session.timeline) ? session.timeline : [];
   const open = all.findIndex(t => t.kind === 'open');
-  const actions = all.slice(Math.max(0, open)).filter(t => t.kind !== 'screenshot' && t.outcome !== 'failure');
+  // only an action that can change the screen is a step. a wait or a screen read is not.
+  const acts = new Set(['open', 'tap', 'type', 'swipe', 'scroll', 'longpress', 'key', 'back']);
+  const actions = all.slice(Math.max(0, open)).filter(t => acts.has(t.kind) && t.outcome !== 'failure');
   const shots = all.filter(t => t.kind === 'screenshot' && t.outcome === 'success');
   const points = (session.recording?.width || 1206) / 3;
   const ratio = (session.recording?.height || 2622) / (session.recording?.width || 1206);
@@ -80,10 +82,11 @@ export function stepsOf(session, notes = []) {
     const lastShot = shots.filter(s => s.offsetMs > action.offsetMs).at(-1);
     const at = next ? next.offsetMs - 150 : lastShot ? lastShot.offsetMs + 100 : action.offsetMs + (action.durationMs || 0) + 1500;
     const raw = text(action.targetLabel, 80);
-    const named = raw && !/^\(\s*\d+\s*,\s*\d+\s*\)$/.test(raw);
+    // coordinates and element refs such as @e7 are not names a person can read.
+    const named = raw && !/^\(\s*\d+\s*,\s*\d+\s*\)$/.test(raw) && !raw.startsWith('@');
     const label = raw.replace(/^[a-z]+~?=/i, '').replace(/^["']|["']$/g, '').slice(0, 60);
     const recorded = action.kind === 'open' ? 'Open the app'
-      : action.kind === 'tap' ? (named ? `Tap "${label}"` : `Tap at (${action.x}, ${action.y})`)
+      : action.kind === 'tap' ? (named ? `Tap "${label}"` : Number.isFinite(action.x) ? `Tap at (${action.x}, ${action.y})` : 'Tap')
       : action.kind === 'type' ? 'Type text' : text(action.label, 60) || action.kind;
     const tap = next?.kind === 'tap' && Number.isFinite(next.x) && Number.isFinite(next.y)
       ? { x: next.x / points, y: next.y / (points * ratio) } : null;
