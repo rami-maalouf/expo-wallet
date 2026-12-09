@@ -131,12 +131,13 @@ test('two builds on one device are kept apart by the recorded launch times', () 
   expect(launchesOf({ tti: [] }, [start], [start + 18000]).after.metrics.tti).toEqual([]);
 });
 
-test('memory after launch is the last sample before the app stops', () => {
-  const t0 = Date.parse('2026-12-09T05:17:00Z');
-  const samples = [[8, 71], [9, 72.4], [15, 8], [16, 69], [17, 72.9], [24, 13], [25, 72.7], [31, 20], [33, 74.1]].map(([t, memMB]) => ({ t: t * 1000, memMB }));
-  const marks = [t0 + 14000, t0 + 23000, t0 + 30000];
-  expect(memoryAfterLaunch(samples, t0, [t0 + 14000], marks)).toEqual([72.9]);
-  expect(memoryAfterLaunch(samples, t0, [t0 + 30000], marks)).toEqual([74.1]);
+test('memory after launch is the peak while the app runs, not the stopped app', () => {
+  const t0 = Date.parse('2026-12-09T14:28:47Z');
+  // real samples: the app stops about 2 s before the next launch and reports almost no memory.
+  const samples = [[0, 68], [2, 72], [9, 72], [14, 54], [16, 68], [20, 73], [24, 73], [29, 24], [30, 64], [35, 72]].map(([t, memMB]) => ({ t: t * 1000, memMB }));
+  const marks = [t0 + 1000, t0 + 15000, t0 + 30000];
+  expect(memoryAfterLaunch(samples, t0, [t0 + 1000, t0 + 15000], marks)).toEqual([72, 73]);
+  expect(memoryAfterLaunch(samples, t0, [t0 + 30000], marks)).toEqual([72]);
   expect(memoryAfterLaunch(samples, t0, [t0 + 90000], marks)).toEqual([]);
 });
 
@@ -153,7 +154,7 @@ test('the page shows the launch numbers and says when the fix is slower', () => 
   expect(render(same)).toContain('3 launches before, 3 after, on one iPhone 17.');
   expect(describe(same, 'https://example--observe.expo.app')).toContain('No large change in launch performance');
   const slow = bundle({ performance: { base: '', session: device, before: side([268, 270, 272]), after: side([420, 430, 410], [95, 96]) } });
-  expect(performanceOf(slow).line).toBe('Worse with the fix: time to interactive 270 ms before, 420 ms after; time to first render 250 ms before, 400 ms after; memory after launch 72.5 MB before, 95.5 MB after. You decide if that is acceptable.');
+  expect(performanceOf(slow).line).toBe('Worse with the fix: time to interactive 270 ms before, 420 ms after; time to first render 250 ms before, 400 ms after; peak memory after launch 72.5 MB before, 95.5 MB after. You decide if that is acceptable.');
   expect(render(slow)).toContain('chip-slower">higher</span> +32%');
   expect(render(slow)).toContain('This fix passed every check.');
   const fast = bundle({ performance: { base: '', session: device, before: side([420, 430, 410]), after: side([268, 270, 272]) } });
