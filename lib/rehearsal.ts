@@ -1,13 +1,15 @@
 import Storage from 'expo-sqlite/kv-store';
 
-export type Scenario = 'normal' | 'transfer' | 'markets' | 'card';
+export type Scenario = 'normal' | 'transfer' | 'markets' | 'card' | 'upgrade';
 
 export function setScenario(value: unknown) {
   const scenario: Scenario =
-    value === 'transfer' || value === 'markets' || value === 'normal'
+    value === 'transfer' || value === 'markets' || value === 'normal' || value === 'upgrade'
       ? value
       : 'card';
   Storage.setItemSync('expowallet.rehearsal', scenario);
+  // a device that set a savings target of $7,500 in version 1.0 and then installed this version.
+  if (scenario === 'upgrade') Storage.setItemSync('expowallet.savings-target.v1', '750000');
 }
 
 export function scenario(): Scenario {

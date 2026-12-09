@@ -10,7 +10,7 @@ import { useIssuer } from '../lib/issuer';
 
 import { Balance } from '../components/Balance';
 import { money, names, statement, type Account as AccountId, type Transfer } from '../lib/accounts';
-import { savingsTarget } from '../lib/savings';
+import { dueLabel, savingsTarget, type Target } from '../lib/savings';
 import { readTransfers } from '../lib/ledger';
 
 export default function Account() {
@@ -24,7 +24,7 @@ export default function Account() {
 
   const [account, select] = useState<AccountId>('spending');
   const [transfers, setTransfers] = useState<Transfer[] | null>(null);
-  const [target, setTarget] = useState(1000000);
+  const [target, setTarget] = useState<Target | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const reload = useCallback(() => {
     try { setTransfers(readTransfers()); setTarget(savingsTarget()); setLoadError(null); }
@@ -33,7 +33,7 @@ export default function Account() {
   useFocusEffect(reload);
   const ready = issuer.ready && transfers !== null;
   useEffect(() => { if (ready) markInteractive(); }, [ready, markInteractive]);
-  if (!transfers) return <Page><LoadState error={loadError} retry={reload} /></Page>;
+  if (!transfers || !target) return <Page><LoadState error={loadError} retry={reload} /></Page>;
   const { balance, entries } = statement(account, transfers);
   return (
     <Page>
@@ -81,11 +81,11 @@ export default function Account() {
         style={{ marginTop: 24, backgroundColor: palette.activeWash, borderRadius: 18, padding: 20, gap: 12 }}>
         <View style={styles.cardFooter}><Text style={[styles.cardName, { color: palette.active }]}>Savings target</Text>
           <Ionicons name="pencil-outline" size={17} color={palette.active} /></View>
-        <Text style={{ fontSize: 30, fontWeight: '500', color: palette.ink }}>{money(target)}</Text>
+        <Text style={{ fontSize: 30, fontWeight: '500', color: palette.ink }}>{money(target.cents)}</Text>
         <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.surface, overflow: 'hidden' }}>
-          <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.active, width: `${Math.min(100, balance / target * 100)}%` }} />
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: palette.active, width: `${Math.min(100, balance / target.cents * 100)}%` }} />
         </View>
-        <Text style={{ color: palette.active }}>{balance >= target ? 'Target reached' : money(target - balance) + ' to go'}</Text>
+        <Text testID="target-progress" style={{ color: palette.active }}>{balance >= target.cents ? 'Target reached' : money(target.cents - balance) + ' to go'} · by {dueLabel(target.due)}</Text>
       </Pressable>}
       <Text accessibilityRole="header" style={[styles.heading, { color: palette.ink }]}>Recent activity</Text>
       {entries.map(entry => {

@@ -35,7 +35,9 @@ jobs:
            - transfer timeout: expowallet:///rehearsal-reset?fault=transfer, then tap Transfer, enter 1, tap Review, tap Confirm.
            - card freeze rejection: expowallet:///rehearsal-reset?fault=card, then open the card and freeze it.
            - markets feed failure: expowallet:///rehearsal-reset?fault=markets, then open Markets.
+           - a device with data from version 1.0: expowallet:///rehearsal-reset?fault=upgrade, then tap Savings.
            For the transfer timeout: lib/rehearsal.ts is the simulated bank, and with fault=transfer it never confirms in time. So the fix cannot make that transfer complete. It passes only if all of these hold: the app gives control back within 10 seconds of Confirm; no money moves and no receipt appears while the outcome is unconfirmed; the message says the outcome is not confirmed and does not blame the balance; a retry never posts the transfer twice (if a retry completes, exactly one receipt appears and the balances agree).
+           For the data from version 1.0: that link writes the savings target that version 1.0 saved, $7,500.00. The fix passes only if all of these hold: the app stays open after you tap Savings; the savings target shows $7,500.00, not a default and not an empty value; you can then change the target and the new target shows after you save it. Also check a clean install: on a new simulator with fault=normal, Savings shows the default target of $10,000.00.
            For the healthy transfer in step 3, the fix passes only if the transfer completes once, one receipt appears, and the balances agree.
         3. Check the healthy path too. Start a new session with expowallet:///rehearsal-reset?fault=normal as openUrl and make a normal transfer of 2.
         4. Take a screenshot of each result, with a note that says what the screenshot shows. Add a note to every tap too: people read these notes on the evidence page.
