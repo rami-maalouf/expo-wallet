@@ -1,4 +1,4 @@
-import { useObserve } from 'expo-observe';
+import { ObserveErrorBoundary, useObserve } from 'expo-observe';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -13,7 +13,13 @@ import { money, names, statement, type Account as AccountId, type Transfer } fro
 import { dueLabel, savingsTarget, type Target } from '../lib/savings';
 import { readTransfers } from '../lib/ledger';
 
-export default function Account() {
+export default function AccountRoute() {
+  return <ObserveErrorBoundary fallback={({ resetError }) => <Page><LoadState error="Your accounts could not be loaded." retry={resetError} /></Page>}>
+    <Account />
+  </ObserveErrorBoundary>;
+}
+
+function Account() {
   const palette = usePalette();
   const router = useRouter();
   const issuer = useIssuer();
