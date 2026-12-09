@@ -25,7 +25,6 @@ sessions=$(grep -oE '^Simulator session: [0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9
 # ffmpeg makes the short clip for the comment. without it, the comment has the link only.
 command -v ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1 || true
 evidence_tool() { ./node_modules/.bin/eas-simulator-evidence "$@"; }
-slug=$(node -p "require('./app.json').expo.slug")
 n=0
 pages=""
 for id in $sessions; do
@@ -33,14 +32,13 @@ for id in $sessions; do
   dir="$workdir/session-$n"
   mkdir -p "$dir"
   alias="observe-${EVENT_ID:0:8}-${sha:0:7}-$n"
-  site="https://${slug}--${alias}.expo.app"
   evidence_tool collect "$dir" --session "$id" --screenshots || true
   # a page without the session data shows nothing, so it gets no link.
   [[ -s "$dir/session/session.json" ]] || { echo "no session data for $id"; continue; }
-  evidence_tool build "$dir" --url "$site" \
+  evidence_tool build "$dir" \
     --subject "Fix for Observe event ${EVENT_ID:0:8} at ${sha:0:7} · Expo Wallet" \
-    --verdict "$verdict: check $n of the verify agent" --report-file "$EVIDENCE_PATH" \
-    --agent "verify agent" --lane "check $n" || { echo "no evidence page for $id"; continue; }
+    --verdict "$verdict: the whole verify run. this page is simulator session $n" --report-file "$EVIDENCE_PATH" \
+    --agent "verify agent" --lane "session $n" || { echo "no evidence page for $id"; continue; }
 
   # the whole session as a small clip, six times faster, served by the page's own site.
   # github plays a gif from an address inside a comment. it does not play an mp4 from one.
@@ -56,9 +54,16 @@ for id in $sessions; do
     rm -f "$dir/recording.mp4"
   fi
 
-  evidence_tool deploy "$dir" --alias "$alias" || { echo "the evidence page for $id did not deploy"; continue; }
-  pages+="### Check $n"$'\n\n'
-  [[ -n "$clip" ]] && pages+="[![The simulator session of check $n, six times faster]($site/$clip)]($site)"$'\n\n'
+  # the address comes from the deploy itself: the host name is not the project slug.
+  out=$(evidence_tool deploy "$dir" --alias "$alias" --json) || { echo "the evidence page for $id did not deploy"; continue; }
+  site=$(node -e "
+    const last = process.argv[1].trim().split('\\n').pop();
+    try { const d = JSON.parse(last); console.log(d.aliasUrl ?? d.url ?? ''); } catch { console.log(''); }
+  " "$out")
+  site=${site%/}
+  [[ "$site" =~ ^https://[a-z0-9.-]+\.expo\.app$ ]] || { echo "no address for the evidence page of $id"; continue; }
+  pages+="### Simulator session $n"$'\n\n'
+  [[ -n "$clip" ]] && pages+="[![Simulator session $n, six times faster]($site/$clip)]($site)"$'\n\n'
   pages+="[Open the evidence page: the full recording, every tap and the screenshots]($site)"$'\n\n'
 done
 if [[ -n "$pages" ]]; then
