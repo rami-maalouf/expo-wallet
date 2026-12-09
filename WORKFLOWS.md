@@ -37,7 +37,7 @@ Adapted from [Jacob Hammerle’s Expo agentic workflow demo](https://github.com/
 
 ## Follow a production error
 
-Expo Wallet uses the Expo project `@app-demos/expo-wallet` (demo project, simulated users). The loop runs its agents with [Agent Sessions](https://docs.expo.dev/preview/agent-sessions/introduction/), a private beta: each agent is a `type: agent` job in Expo Workflows. Expo runs Claude Code with the subscription connected to the Expo account, gives the agent a scoped Runner role and a budget, and keeps the project code in a separate sandbox. The trigger supplies an event ID and fingerprint. The agent reads the stack and the session with the Expo Observe MCP tools. It cannot push, so it returns a patch and a report, and a separate job opens the pull request.
+Expo Wallet uses the Expo project `@app-demos/expo-wallet` (demo project, simulated users). The loop runs its agents with [Agent Sessions](https://docs.expo.dev/preview/agent-sessions/introduction/), a private beta that is generally available in January: each agent is a `type: agent` job in Expo Workflows. Expo runs Claude Code with the subscription connected to the Expo account, gives the agent a scoped Runner role and a budget, and keeps the project code in a separate sandbox. The trigger supplies an event ID and fingerprint. The agent reads the stack and the session with the Expo Observe MCP tools. It cannot push, so it returns a patch and a report, and a separate job opens the pull request.
 
 ```mermaid
 flowchart TD
@@ -45,7 +45,10 @@ flowchart TD
   B --> P[Agent fixes it in a sandbox and returns a tested patch]
   P --> C[Open fix PR and dispatch its commit]
   C --> D[Second agent job verifies the embedded candidate on a fresh simulator]
-  D --> E[Person reviews evidence and approves]
+  C --> M[Script measures launch performance of main and the candidate on one simulator]
+  D --> V[Proof page and verdict on the PR]
+  M --> V
+  V --> E[Person reviews the proof page and approves]
   E --> F[Check PR revision and production fingerprint]
   F -->|Matching store build| G[Expo Update]
   F -->|New native runtime| H[Expo Build]
@@ -54,7 +57,7 @@ flowchart TD
 | Expo Workflows recipe | What it does |
 | --- | --- |
 | `observe-self-heal.yml` | Builds a baseline. An agent job reproduces a new production iOS error, fixes it in a sandbox with a failing test first, and uploads a patch and a report. A job applies the patch, opens the fix PR and dispatches verification. |
-| `observe-verify.yml` | Builds the exact candidate. A second agent job repeats the failure and a healthy transfer on fresh Expo Simulators. A job posts its evidence on the PR, then the run waits for approval. Checks the PR head and base again before selecting Expo Update or Expo Build. |
+| `observe-verify.yml` | Builds the exact candidate. A second agent job repeats the failing steps and other paths on fresh Expo Simulators. At the same time, a job with no agent runs the build of `main` and the candidate on one simulator, in turns, and Expo Observe measures each launch. A gate job builds the proof page (before and after, what Expo Observe got from the fixed build, launch performance, decisions, not checked), deploys it, and puts the verdict in the PR description. Then the run waits for approval. Checks the PR head and base again before selecting Expo Update or Expo Build. |
 | `observe-release-health.yml` | Compares median startup TTI for two production iOS versions over seven days. Each needs 30 events. A rise above 20% flags a regression. The job files a report. |
 | `observe-daily.yml` | Generates the previous UTC day's simulated sessions at 01:30 UTC. Set the preview variable `EXPO_WALLET_SEND_SIMULATED=1` to enable delivery. |
 
@@ -68,4 +71,4 @@ After approving the dry run, set `EXPO_WALLET_PROJECT_ID` to the linked project 
 
 ### Copy into your app
 
-Wrap your root in `ObserveRoot`, mark your first usable screen interactive and configure the environment and host filter. Report handled errors where your service knows the outcome. Copy the four workflow files and `scripts/agent/observe-open-pr.sh`, `observe-gate.sh` and `observe-check-revision.sh`. The agent prompts live inside the two agent jobs. Adapt the bundle ID, deep links, expected outcomes and fixable directories to your app. Set your repository and Expo project identity, simulator build profile and production channel. Keep the verification build on its embedded JavaScript and dispatch by full commit SHA. Use the generator only in a dedicated demo project.
+Wrap your root in `ObserveRoot`, mark your first usable screen interactive and configure the environment and host filter. Report handled errors where your service knows the outcome. Copy the four workflow files and `scripts/agent/observe-open-pr.sh`, `observe-gate.sh`, `observe-check-revision.sh`, `observe-proof.mjs` and `observe-measure.sh`, and add the `eas-simulator-evidence` dev dependency. The verification build profile must set an Observe environment that sends data, because the proof page reads it back. The agent prompts live inside the two agent jobs. Adapt the bundle ID, deep links, expected outcomes and fixable directories to your app. Set your repository and Expo project identity, simulator build profile and production channel. Keep the verification build on its embedded JavaScript and dispatch by full commit SHA. Use the generator only in a dedicated demo project.
