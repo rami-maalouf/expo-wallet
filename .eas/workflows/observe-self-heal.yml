@@ -44,7 +44,7 @@ jobs:
            - card freeze rejection: expowallet:///rehearsal-reset?fault=card, then open the card and freeze it.
            - markets feed failure: expowallet:///rehearsal-reset?fault=markets, then open Markets.
            - a device with data from version 1.0: expowallet:///rehearsal-reset?fault=upgrade, then tap Savings. That link writes the data that version 1.0 saved. No link clears it: start a new simulator for a clean install.
-           Choose the one that matches the error. Take a screenshot of the failure. If you cannot make the failure happen, the result is BLOCKED.
+           Choose the one that matches the error. Tap an element by its visible label when the tool can do that, not by coordinates: people watch this recording next to the recording of the fixed build. Take a screenshot of the failure. If you cannot make the failure happen, the result is BLOCKED.
 
         3. Fix it. Create a Linux sandbox from git ref ${{ needs.baseline.outputs.git_commit_hash }}. Install bun if it is missing, then run bun install --frozen-lockfile. If the checkout has no git history, run git init, git add -A and git commit before you edit, so that git diff shows only your change.
            Find the cause before you edit. lib/rehearsal.ts simulates the bank and the data of an older version: its latency, its rejections and that data are the outside world, so do not change them or remove a fault scenario. People who installed an older version keep their data: never fix an error by deleting or ignoring what they saved. Fix how the app handles them, in app, components or lib only.
@@ -52,7 +52,7 @@ jobs:
            Add a test in tests/ that fails before your change and passes after it. Then run bun run typecheck, bun run lint and bun test. All three must pass.
 
         4. Save the result. Write fix.patch with git diff (empty if there is no fix). Write report.md. Its first line is exactly "VERDICT: FIXED" or "VERDICT: BLOCKED". Then these sections:
-           ## Taps (the exact steps on the simulator)
+           ## Taps (the exact steps on the simulator. Add one line that is exactly "Reproduction session: <simulator session ID>")
            ## Expected
            ## Actual
            ## Match to the event (how the reproduction matches the Observe error)

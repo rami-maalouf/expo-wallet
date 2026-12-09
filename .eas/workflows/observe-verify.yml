@@ -40,19 +40,31 @@ jobs:
            For the data from version 1.0: that link writes the savings target that version 1.0 saved, $7,500.00. The fix passes only if all of these hold: the app stays open after you tap Savings; the savings target shows $7,500.00, not a default and not an empty value; you can then change the target and the new target shows after you save it. Also check a clean install: on a new simulator with fault=normal, Savings shows the default target of $10,000.00.
            For the healthy transfer in step 3, the fix passes only if the transfer completes once, one receipt appears, and the balances agree.
         3. Check the healthy path too. Start a new session with expowallet:///rehearsal-reset?fault=normal as openUrl and make a normal transfer of 2.
-        4. Take a screenshot of each result, with a note that says what the screenshot shows. Add a note to every tap too: people read these notes on the evidence page.
-        5. Create one Linux sandbox without a project. In it, write evidence.md with the steps, the expected and the actual result for each check, and the simulator session IDs. For each simulator session, add one line that is exactly "Simulator session: <session ID>", so that the next job can build its evidence page. Write verdict.txt with PASS alone only if every check passed, otherwise FAIL. A removed scenario, a suppressed error report or a step you could not run is a FAIL.
+        4. People watch the recording of each session on a proof page, one frame for each step. So drive the simulator this way:
+           - Run each check in its own simulator session. Run the check that repeats the failing steps first.
+           - Tap an element by its visible label when the tool can do that, not by coordinates. The page shows the label that the tool recorded.
+           - After each tap or typing, wait until the screen is still before the next action.
+           - Take a screenshot of each result.
+           - At the end of each session, press the home button, wait 15 seconds, then stop the simulator. The app sends its data to Expo Observe when it goes to the background, and the next job asks Observe if this build still reports the error.
+        5. Create one Linux sandbox without a project. In it, write evidence.md with the steps, the expected and the actual result for each check, and the simulator session IDs. For each simulator session, add one line that is exactly "Simulator session: <session ID>".
+           End evidence.md with a section "## Data" that holds one fenced json block. The next job builds the proof page from it, so use these exact keys:
+           {"claim": "<one sentence: what a person can do now that failed before>",
+            "checks": [{"title": "<3 to 5 words>", "session": "<session ID>", "repeats_failure": <true for the check that repeats the failing steps, else false>, "result": "PASS" or "FAIL", "expected": "<one or two sentences>", "actual": "<what you saw, with the exact values on screen>", "notes": ["<one short sentence for each tap or typing action of that session, in order: what you did and what the screen showed after it>"]}],
+            "decisions": ["<a behavior of the fixed app that is a product choice, not a fact, for example a default value that the fix invents. Empty if none>"],
+            "not_checked": ["<a thing that matters and that you did not check, for example another platform or a path you had no time for>"]}
+           Write verdict.txt with PASS alone only if every check passed, otherwise FAIL. A removed scenario, a suppressed error report or a step you could not run is a FAIL.
            Upload evidence.md with the name "evidence" and verdict.txt with the name "verdict", using sandbox_artifact_create. Wait until both uploads finish.
         6. Stop every simulator and the sandbox before you finish. Do not push, comment, build or publish anything.
 
   gate:
-    name: Post the evidence and check the verdict
+    name: Build the proof page and check the verdict
     needs: [candidate, verify]
     environment: production
     env:
       EVENT_ID: ${{ inputs.event_id }}
       RUN_ID: ${{ workflow.id }}
       CANDIDATE_SHA: ${{ needs.candidate.outputs.git_commit_hash }}
+      CANDIDATE_BUILD_ID: ${{ needs.candidate.outputs.build_id }}
     steps:
       - uses: eas/checkout
       - uses: eas/download_sandbox_artifact
