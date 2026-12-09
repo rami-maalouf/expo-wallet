@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# posts the verify agent's evidence on the fix pull request, then passes only on PASS.
+# puts the verify agent's evidence into the description of the fix pull request, then passes only on PASS.
 # each simulator session of the agent also gets an evidence page (the recording, every
 # tap, the screenshots), built by eas-simulator-evidence and deployed to EAS Hosting.
 set -euo pipefail
@@ -15,14 +15,13 @@ grep -qx PASS "$VERDICT_PATH" && verdict=PASS
 export EAS_CLI_VERSION="${EAS_CLI_VERSION:-27.11.0}"
 sha="${CANDIDATE_SHA:-unknown}"
 workdir=$(mktemp -d)
-cp "$EVIDENCE_PATH" "$workdir/comment.md"
 
 # the evidence file comes from an agent sandbox, so it is untrusted: only a session id
 # with the exact uuid shape is taken from it. a page that cannot be built never blocks
-# the comment or the verdict.
+# the description or the verdict.
 sessions=$(grep -oE '^Simulator session: [0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}[[:space:]]*$' "$EVIDENCE_PATH" \
   | grep -oE '[0-9a-fA-F-]{36}' | awk '!seen[$0]++' | head -n 4 || true)
-# ffmpeg makes the short clip for the comment. without it, the comment has the link only.
+# ffmpeg makes the short clip for the description. without it, the description has the link only.
 command -v ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1 || true
 evidence_tool() { ./node_modules/.bin/eas-simulator-evidence "$@"; }
 n=0
@@ -41,7 +40,7 @@ for id in $sessions; do
     --agent "verify agent" --lane "session $n" || { echo "no evidence page for $id"; continue; }
 
   # the whole session as a small clip, six times faster, served by the page's own site.
-  # github plays a gif from an address inside a comment. it does not play an mp4 from one.
+  # github plays a gif from an address inside a description. it does not play an mp4 from one.
   clip=""
   rec=$(node -p "require('$dir/session/session.json').recording?.url ?? ''")
   if [[ "$rec" =~ ^https://expo\.dev/device-run-sessions/artifacts/[A-Za-z0-9_-]+$ ]] && command -v ffmpeg >/dev/null; then
@@ -66,9 +65,32 @@ for id in $sessions; do
   [[ -n "$clip" ]] && pages+="[![Simulator session $n, six times faster]($site/$clip)]($site)"$'\n\n'
   pages+="[Open the evidence page: the full recording, every tap and the screenshots]($site)"$'\n\n'
 done
-if [[ -n "$pages" ]]; then
-  printf '\n\n## Evidence from the simulator\n\n%s' "$pages" >>"$workdir/comment.md"
-fi
-
-gh pr comment "$branch" --repo "$GH_REPO" --body-file "$workdir/comment.md"
+# the proof goes into the pull request description, above the first agent's report. the
+# markers make a second run replace the block, not add another one.
+{
+  echo '<!-- observe-verify:start -->'
+  echo "## Proof from the simulator: $verdict"
+  echo
+  echo "A second agent ran this fix on a fresh Expo Simulators session. It did not see the first agent's conclusion."
+  echo
+  [[ -n "$pages" ]] && printf '%s' "$pages"
+  echo '<details>'
+  echo "<summary>The second agent's report</summary>"
+  echo
+  cat "$EVIDENCE_PATH"
+  echo
+  echo '</details>'
+  echo
+  echo '<!-- observe-verify:end -->'
+  echo
+} >"$workdir/proof.md"
+gh pr view "$branch" --repo "$GH_REPO" --json body --jq .body >"$workdir/old-body.md"
+node -e "
+  const fs = require('fs');
+  const [proof, old, out] = process.argv.slice(1);
+  const rest = fs.readFileSync(old, 'utf8')
+    .replace(/<!-- observe-verify:start -->[\s\S]*?<!-- observe-verify:end -->\s*/g, '');
+  fs.writeFileSync(out, fs.readFileSync(proof, 'utf8') + rest);
+" "$workdir/proof.md" "$workdir/old-body.md" "$workdir/body.md"
+gh pr edit "$branch" --repo "$GH_REPO" --body-file "$workdir/body.md"
 [[ "$verdict" == PASS ]] || { echo 'the verify agent did not pass the fix'; exit 1; }
