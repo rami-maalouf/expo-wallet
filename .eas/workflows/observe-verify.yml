@@ -38,8 +38,8 @@ jobs:
            For the transfer timeout: lib/rehearsal.ts is the simulated bank, and with fault=transfer it never confirms in time. So the fix cannot make that transfer complete. It passes only if all of these hold: the app gives control back within 10 seconds of Confirm; no money moves and no receipt appears while the outcome is unconfirmed; the message says the outcome is not confirmed and does not blame the balance; a retry never posts the transfer twice (if a retry completes, exactly one receipt appears and the balances agree).
            For the healthy transfer in step 3, the fix passes only if the transfer completes once, one receipt appears, and the balances agree.
         3. Check the healthy path too. Start a new session with expowallet:///rehearsal-reset?fault=normal as openUrl and make a normal transfer of 2.
-        4. Take a screenshot of each result.
-        5. Create one Linux sandbox without a project. In it, write evidence.md with the steps, the expected and the actual result for each check, and the simulator session IDs. Write verdict.txt with PASS alone only if every check passed, otherwise FAIL. A removed scenario, a suppressed error report or a step you could not run is a FAIL.
+        4. Take a screenshot of each result, with a note that says what the screenshot shows. Add a note to every tap too: people read these notes on the evidence page.
+        5. Create one Linux sandbox without a project. In it, write evidence.md with the steps, the expected and the actual result for each check, and the simulator session IDs. For each simulator session, add one line that is exactly "Simulator session: <session ID>", so that the next job can build its evidence page. Write verdict.txt with PASS alone only if every check passed, otherwise FAIL. A removed scenario, a suppressed error report or a step you could not run is a FAIL.
            Upload evidence.md with the name "evidence" and verdict.txt with the name "verdict", using sandbox_artifact_create. Wait until both uploads finish.
         6. Stop every simulator and the sandbox before you finish. Do not push, comment, build or publish anything.
 

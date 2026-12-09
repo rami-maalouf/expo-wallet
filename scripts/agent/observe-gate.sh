@@ -1,10 +1,69 @@
 #!/usr/bin/env bash
 # posts the verify agent's evidence on the fix pull request, then passes only on PASS.
+# each simulator session of the agent also gets an evidence page (the recording, every
+# tap, the screenshots), built by eas-simulator-evidence and deployed to EAS Hosting.
 set -euo pipefail
 export GH_REPO="${GH_REPO:-$(node scripts/agent/gh.mjs repo)}"
 export GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:?}}"
 : "${EVIDENCE_PATH:?}" "${VERDICT_PATH:?}"
 [[ "${EVENT_ID:?}" =~ ^[0-9a-fA-F-]{36}$ ]]
 branch="observe/fix-$EVENT_ID"
-gh pr comment "$branch" --repo "$GH_REPO" --body-file "$EVIDENCE_PATH"
-grep -qx PASS "$VERDICT_PATH" || { echo 'the verify agent did not pass the fix'; exit 1; }
+verdict=FAIL
+grep -qx PASS "$VERDICT_PATH" && verdict=PASS
+
+# the same eas-cli version as the other observe scripts.
+export EAS_CLI_VERSION="${EAS_CLI_VERSION:-27.11.0}"
+sha="${CANDIDATE_SHA:-unknown}"
+workdir=$(mktemp -d)
+cp "$EVIDENCE_PATH" "$workdir/comment.md"
+
+# the evidence file comes from an agent sandbox, so it is untrusted: only a session id
+# with the exact uuid shape is taken from it. a page that cannot be built never blocks
+# the comment or the verdict.
+sessions=$(grep -oE '^Simulator session: [0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}[[:space:]]*$' "$EVIDENCE_PATH" \
+  | grep -oE '[0-9a-fA-F-]{36}' | awk '!seen[$0]++' | head -n 4 || true)
+# ffmpeg makes the short clip for the comment. without it, the comment has the link only.
+command -v ffmpeg >/dev/null || sudo apt-get install -y -qq ffmpeg >/dev/null 2>&1 || true
+evidence_tool() { ./node_modules/.bin/eas-simulator-evidence "$@"; }
+slug=$(node -p "require('./app.json').expo.slug")
+n=0
+pages=""
+for id in $sessions; do
+  n=$((n + 1))
+  dir="$workdir/session-$n"
+  mkdir -p "$dir"
+  alias="observe-${EVENT_ID:0:8}-${sha:0:7}-$n"
+  site="https://${slug}--${alias}.expo.app"
+  evidence_tool collect "$dir" --session "$id" --screenshots || true
+  # a page without the session data shows nothing, so it gets no link.
+  [[ -s "$dir/session/session.json" ]] || { echo "no session data for $id"; continue; }
+  evidence_tool build "$dir" --url "$site" \
+    --subject "Fix for Observe event ${EVENT_ID:0:8} at ${sha:0:7} · Expo Wallet" \
+    --verdict "$verdict: check $n of the verify agent" --report-file "$EVIDENCE_PATH" \
+    --agent "verify agent" --lane "check $n" || { echo "no evidence page for $id"; continue; }
+
+  # the whole session as a small clip, six times faster, served by the page's own site.
+  # github plays a gif from an address inside a comment. it does not play an mp4 from one.
+  clip=""
+  rec=$(node -p "require('$dir/session/session.json').recording?.url ?? ''")
+  if [[ "$rec" =~ ^https://expo\.dev/device-run-sessions/artifacts/[A-Za-z0-9_-]+$ ]] && command -v ffmpeg >/dev/null; then
+    if curl -fsSL --max-time 300 -o "$dir/recording.mp4" "$rec" &&
+      ffmpeg -v error -y -i "$dir/recording.mp4" -an \
+        -vf "setpts=PTS/6,fps=6,scale=260:-2:flags=lanczos,split[a][b];[a]palettegen=max_colors=64[p];[b][p]paletteuse=dither=bayer:bayer_scale=4" \
+        "$dir/site/session.gif"; then
+      clip="session.gif"
+    fi
+    rm -f "$dir/recording.mp4"
+  fi
+
+  evidence_tool deploy "$dir" --alias "$alias" || { echo "the evidence page for $id did not deploy"; continue; }
+  pages+="### Check $n"$'\n\n'
+  [[ -n "$clip" ]] && pages+="[![The simulator session of check $n, six times faster]($site/$clip)]($site)"$'\n\n'
+  pages+="[Open the evidence page: the full recording, every tap and the screenshots]($site)"$'\n\n'
+done
+if [[ -n "$pages" ]]; then
+  printf '\n\n## Evidence from the simulator\n\n%s' "$pages" >>"$workdir/comment.md"
+fi
+
+gh pr comment "$branch" --repo "$GH_REPO" --body-file "$workdir/comment.md"
+[[ "$verdict" == PASS ]] || { echo 'the verify agent did not pass the fix'; exit 1; }
