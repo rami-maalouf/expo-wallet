@@ -190,7 +190,7 @@ export const PERF = [
   { key: 'tti', label: 'Time to interactive', unit: 'ms', floor: 50, source: 'obs' },
   { key: 'ttr', label: 'Time to first render', unit: 'ms', floor: 50, source: 'obs' },
   { key: 'bundle_load', label: 'Bundle load', unit: 'ms', floor: 50, source: 'obs' },
-  { key: 'memory', label: 'Memory after launch', unit: 'MB', floor: 10, source: 'sim' },
+  { key: 'memory', label: 'Peak memory after launch', unit: 'MB', floor: 10, source: 'sim' },
 ];
 export const median = values => { const v = [...values].sort((a, b) => a - b); const m = v.length >> 1; return v.length ? (v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2) : null; };
 
@@ -207,9 +207,13 @@ export function judge(before, after, floor) {
 // recorded launch of that session.
 const until = (at, marks) => marks.find(mark => mark > at) ?? at + 60000;
 
-// memory at the end of each launch: the last sample before the app stops.
+// the highest memory of each launch. the script stops the app about 2 seconds before the
+// next launch, so the window ends earlier: a stopped app reports almost no memory.
 export function memoryAfterLaunch(samples, t0, launches, marks) {
-  return launches.map(at => samples.filter(s => t0 + s.t >= at && t0 + s.t < until(at, marks)).at(-1)?.memMB).filter(Number.isFinite);
+  return launches.map(at => {
+    const inside = samples.filter(s => t0 + s.t >= at && t0 + s.t < until(at, marks) - 2500).map(s => s.memMB).filter(Number.isFinite);
+    return inside.length ? Math.max(...inside) : null;
+  }).filter(Number.isFinite);
 }
 
 // finds the launches of the measured session in all launch metrics of the same minutes.
