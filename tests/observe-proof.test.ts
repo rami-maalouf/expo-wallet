@@ -97,5 +97,6 @@ test('the pull request block links the page and lists each check', () => {
   expect(block).toContain('## Proof from the simulator: PASS');
   expect(block).toContain('(https://example--observe.expo.app)');
   expect(block).toContain('✅ **Data from version 1.0**');
-  expect(block).toContain('Not checked: 1 thing.');
+  expect(block).toContain('Not checked: 3 things.');
+  expect(render(bundle())).toContain('3 things were not checked');
 });

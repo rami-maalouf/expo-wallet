@@ -257,11 +257,15 @@ function patch(file) {
   const rows = file.patch.split('\n').map(line => {
     const kind = line.startsWith('@@') ? 'hunk' : line.startsWith('+') ? 'add' : line.startsWith('-') ? 'del' : 'ctx';
     return `<span class="d-${kind}">${esc(line) || ' '}</span>`;
-  }).join('\n');
+  }).join('');
   return `<details class="file"${/^tests?\//.test(file.name) ? '' : ' open'}><summary><code>${esc(file.name)}</code><span class="plus">+${file.additions}</span><span class="minus">−${file.deletions}</span></summary><pre>${rows}</pre></details>`;
 }
 
+// what no run of this workflow checks. the page adds these to the agent's own list.
+const ALWAYS_UNCHECKED = ['A physical device. Every check ran on a simulator.', 'The unit tests. The first agent ran them. This page did not run them again.'];
+
 export function render(b) {
+  const unchecked = b.notChecked.length + ALWAYS_UNCHECKED.length;
   const pass = b.verdict === 'PASS';
   const main = b.checks.find(c => c.repeatsFailure) ?? b.checks[0];
   const others = b.checks.filter(c => c !== main);
@@ -283,7 +287,7 @@ export function render(b) {
     a ? [afterState, afterState === 'ok' ? `Expo Observe got ${otherEvents} ${otherEvents === 1 ? 'event' : 'events'} from the fixed build, and 0 of this error.`
         : afterState === 'bad' ? `Expo Observe got this error ${a.errors} ${a.errors === 1 ? 'time' : 'times'} from the fixed build.`
         : 'Expo Observe did not confirm it: no data from the fixed build arrived in time.', 'obs', '#observe'] : null,
-    b.notChecked.length ? ['unknown', `${b.notChecked.length} ${b.notChecked.length === 1 ? 'thing was' : 'things were'} not checked. Read them before you approve.`, 'agent', '#limits'] : null,
+    ['unknown', `${unchecked} things were not checked. Read them before you approve.`, 'agent', '#limits'],
   ].filter(Boolean);
 
   // a failure always says why: the recorded facts first, then the agent's own reason.
@@ -397,8 +401,7 @@ ${e ? `<section id="observe">
   ${b.decisions.length ? `<div><h2>Decisions this fix makes for you</h2><p class="sub">These are choices, not facts. Accept them or change them. ${src('agent')}</p><ul>${b.decisions.map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>` : ''}
   <div><h2>Not checked</h2><p class="sub">A pass says nothing about these.</p><ul>
     ${b.notChecked.map(n => `<li>${esc(n)}</li>`).join('')}
-    <li>A physical device. Every check ran on a simulator.</li>
-    <li>The unit tests. The first agent ran them. This page did not run them again.</li>
+    ${ALWAYS_UNCHECKED.map(n => `<li>${esc(n)}</li>`).join('')}
   </ul></div>
 </section>
 
@@ -527,7 +530,7 @@ footer{margin-top:60px;padding-block:22px 46px;border-top:1px solid var(--line);
 @media (max-width:760px){
   main,.bar,footer{padding-inline:18px}
   .hero{grid-template-columns:1fr;gap:16px;padding-top:30px}
-  .stamp{width:104px;height:104px}.stamp span{font-size:27px}
+  .stamp{width:104px;height:104px}.stamp span{font-size:27px}.stamp small{font-size:8.5px;letter-spacing:.04em}
   .ledger a{grid-template-columns:24px 1fr;font-size:16px}.ledger .src{grid-column:2;justify-self:start}
   .compare{grid-template-columns:1fr 1fr;gap:12px}.versus{display:none}.side{padding:12px;border-radius:16px}.side b{font-size:21px}
   .phone{border-width:4px;border-radius:20px}
@@ -561,7 +564,7 @@ export function describe(b, url) {
     '',
     ...b.checks.map(c => `- ${c.result === 'PASS' ? '✅' : '❌'} **${c.title.replace(/[|*_`<>\[\]]/g, '')}**`),
     ...(observe ? ['', observe] : []),
-    ...(b.notChecked.length ? ['', `Not checked: ${b.notChecked.length} ${b.notChecked.length === 1 ? 'thing' : 'things'}. The page lists ${b.notChecked.length === 1 ? 'it' : 'them'}.`] : []),
+    '', `Not checked: ${b.notChecked.length + ALWAYS_UNCHECKED.length} things. The page lists them.`,
     '',
     pass ? 'A second agent ran this on Expo Simulators. It did not see the first agent\'s conclusion.'
       : `Do not merge this fix as it is.${b.failReason && b.checks.every(c => c.result === 'PASS') && b.after?.status !== 'seen' ? ` Why: ${b.failReason.replace(/[|*_`<>\[\]]/g, '')}` : ' The page says why.'}`,
